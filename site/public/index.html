@@ -154,20 +154,20 @@
   </section>
   <section class="limits" id="faq">
     <h2>Questions? Yep.</h2>
-    <dl>
-      <div><dt>Is this a VPN?</dt><dd>No. A VPN hides your traffic and your address. CloudNope only answers your devices’ lookups, and says nope to ads and trackers. Websites still see your address.</dd></div>
-      <div><dt>What if I want a VPN?</dt><dd>To reach your own devices from anywhere, try <a href="https://tailscale.com">Tailscale</a>. To hide your address from websites, or your browsing from public Wi-Fi, try a paid VPN like <a href="https://mullvad.net">Mullvad</a>.</dd></div>
-      <div><dt>Doesn’t Cloudflare have a free VPN?</dt><dd>Yes, <a href="https://developers.cloudflare.com/warp-client/">WARP</a>. It encrypts your traffic, but it isn’t designed to stop websites working out your location, and video calls can go around it.</dd></div>
-      <div><dt>Can I use a VPN with CloudNope?</dt><dd>Often, but a VPN usually handles lookups itself, so ads may get through while it’s on. Setting up CloudNope in your browser usually gets around that. On a Mac with Tailscale, setup gives you a command that keeps both working.</dd></div>
-      <div><dt>Is it an antivirus?</dt><dd>No. It blocks domains. It doesn’t scan files or fix an infected device.</dd></div>
-      <div><dt>Does it block YouTube ads?</dt><dd>No. They come from the same place as the videos, and CloudNope blocks whole domains.</dd></div>
-      <div><dt>Is it secure?</dt><dd>Cloudflare does the part that matters: the blocking and the sign-in. Your dashboard just helps with setup, settings and history. If it goes down, blocking keeps going. The thing to trust is the token. It lets CloudNope change Zero Trust settings, and read analytics and account settings. It stays a secret in your own Cloudflare account, and the dashboard never sends it to your browser.</dd></div>
-      <div><dt>Can my agent check the code?</dt><dd>Please do. It’s open source, and <a href="#agent">the prompt</a> asks for a check before you install. <a href="/agents.md">The guide</a> says where to look. Agents can miss things, but they do read the boring parts.</dd></div>
-      <div><dt>Who can see my history?</dt><dd>You, and Cloudflare, which handles every lookup. We can’t. The dashboard keeps 30 days in your own account.</dd></div>
-      <div><dt>How many devices can I add?</dt><dd>As many as you like, under 3 names. That’s the limit on Cloudflare’s Free plan. Name them after people, or use one for your whole home. History shows the name, not which device.</dd></div>
-      <div><dt>Is it really free?</dt><dd>Yes, on Cloudflare’s Free plan. Cloudflare may ask for a payment method if you’ve never used Zero Trust. You also need a free GitHub or GitLab account for your copy.</dd></div>
-      <div><dt>Does it work on my router?</dt><dd>Yes, if you can change its DNS. Use encrypted DNS or IPv6 if it has them. With plain IPv4, blocking stops when your home address changes, until you update it.</dd></div>
-    </dl>
+    <div class="faq">
+      <details><summary>Is this a VPN?</summary><p>No. A VPN hides your traffic and your address. CloudNope only answers your devices’ lookups, and says nope to ads and trackers. Websites still see your address.</p></details>
+      <details><summary>What if I want a VPN?</summary><p>To reach your own devices from anywhere, try <a href="https://tailscale.com">Tailscale</a>. To hide your address from websites, or your browsing from public Wi-Fi, try a paid VPN like <a href="https://mullvad.net">Mullvad</a>.</p></details>
+      <details><summary>Doesn’t Cloudflare have a free VPN?</summary><p>Yes, <a href="https://developers.cloudflare.com/warp-client/">WARP</a>. It encrypts your traffic, but it isn’t designed to stop websites working out your location, and video calls can go around it.</p></details>
+      <details><summary>Can I use a VPN with CloudNope?</summary><p>Often, but a VPN usually handles lookups itself, so ads may get through while it’s on. Setting up CloudNope in your browser usually gets around that. On a Mac with Tailscale, setup gives you a command that keeps both working.</p></details>
+      <details><summary>Is it an antivirus?</summary><p>No. It blocks domains. It doesn’t scan files or fix an infected device.</p></details>
+      <details><summary>Does it block YouTube ads?</summary><p>No. They come from the same place as the videos, and CloudNope blocks whole domains.</p></details>
+      <details><summary>Is it secure?</summary><p>Cloudflare does the part that matters: the blocking and the sign-in. Your dashboard just helps with setup, settings and history. If it goes down, blocking keeps going. The thing to trust is the token. It lets CloudNope change Zero Trust settings, and read analytics and account settings. It stays a secret in your own Cloudflare account, and the dashboard never sends it to your browser.</p></details>
+      <details><summary>Can my agent check the code?</summary><p>Please do. It’s open source, and <a href="#agent">the prompt</a> asks for a check before you install. <a href="/agents.md">The guide</a> says where to look. Agents can miss things, but they do read the boring parts.</p></details>
+      <details><summary>Who can see my history?</summary><p>You, and Cloudflare, which handles every lookup. We can’t. The dashboard keeps 30 days in your own account.</p></details>
+      <details><summary>How many devices can I add?</summary><p>As many as you like, under 3 names. That’s the limit on Cloudflare’s Free plan. Name them after people, or use one for your whole home. History shows the name, not which device.</p></details>
+      <details><summary>Is it really free?</summary><p>Yes, on Cloudflare’s Free plan. Cloudflare may ask for a payment method if you’ve never used Zero Trust. You also need a free GitHub or GitLab account for your copy.</p></details>
+      <details><summary>Does it work on my router?</summary><p>Yes, if you can change its DNS. Use encrypted DNS or IPv6 if it has them. With plain IPv4, blocking stops when your home address changes, until you update it.</p></details>
+    </div>
   </section>
 </div>
 </main>

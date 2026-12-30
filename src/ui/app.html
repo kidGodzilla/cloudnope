@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CloudNope</title>
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#8fd3ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101c3d" media="(prefers-color-scheme: dark)">
+<style>
+:root{color-scheme:light dark;
+--sky:light-dark(#8fd3ff,#101c3d);--sky2:light-dark(#d8f0ff,#1c2f61);--ink:light-dark(#17223b,#f1f6ff);--soft:light-dark(#4b5b78,#b3c1de);
+--paper:light-dark(#fff,#18264f);--line:light-dark(#d6e3ee,#2e4079);--wash:light-dark(#eff7fd,#22336a);
+--nope:light-dark(#e02d1b,#ff6a57);--ok:light-dark(#9fc4dd,#5573b8);--cloud:light-dark(#fff,#e6eefc);--shade:light-dark(#d3ebfa,#b8c8e8)}
+*{box-sizing:border-box;min-width:0}
+html,body,#app{height:100%}
+body{margin:0;background:var(--sky);color:var(--ink);font:500 17px/1.5 ui-rounded,"SF Pro Rounded","Nunito",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(34px,6vw,52px);line-height:1.05;font-weight:900;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:23px;line-height:1.2;font-weight:850}
+h3{font-size:17px;font-weight:800}
+.soft{color:var(--soft)}small{font-size:14px}
+button,.btn{font:inherit;font-weight:800;color:inherit;min-height:46px;padding:9px 20px;border:2px solid var(--ink);border-radius:15px;background:var(--paper);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s,box-shadow .12s}
+button:hover,.btn:hover{transform:translateY(-2px);box-shadow:0 4px 0 var(--ink)}
+button:active,.btn:active{transform:none;box-shadow:none}
+button:disabled{opacity:.55;cursor:default;transform:none;box-shadow:none}
+.main{background:var(--ink);color:var(--paper)}
+.big{font-size:20px;min-height:58px;padding-inline:30px}
+.plain{border-color:transparent;background:none;text-decoration:underline;text-underline-offset:4px;box-shadow:none!important}
+.small{min-height:44px;padding:5px 14px;font-size:15px;border-width:1.5px;border-radius:12px}
+:focus-visible{outline:3px solid var(--nope);outline-offset:3px}
+input,select{font:inherit;color:inherit;background:var(--paper);border:2px solid var(--line);border-radius:14px;min-height:48px;padding:8px 14px;width:100%}
+select{width:auto;max-width:100%}
+input:focus,select:focus{border-color:var(--ink);outline:0}
+label{display:grid;gap:6px;font-weight:800}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.push{margin-left:auto}
+.stack{display:grid;gap:18px}
+.err{background:var(--nope);color:light-dark(#fff,#17223b);padding:13px 17px;border-radius:15px;font-weight:700}
+.err a{color:inherit}
+
+/* Setup */
+.stage{min-height:100%;display:grid;place-items:center;padding:max(26px,env(safe-area-inset-top)) 18px 120px;position:relative;isolation:isolate}
+.stage::after{content:"";position:fixed;inset:auto -10vw -90px;height:210px;z-index:-1;background:radial-gradient(circle at 3% 110%,var(--sky2) 0 150px,#0000 151px), radial-gradient(circle at 18% 118%,var(--sky2) 0 185px,#0000 186px), radial-gradient(circle at 34% 108%,var(--sky2) 0 140px,#0000 141px), radial-gradient(circle at 50% 120%,var(--sky2) 0 200px,#0000 201px), radial-gradient(circle at 67% 110%,var(--sky2) 0 150px,#0000 151px), radial-gradient(circle at 83% 118%,var(--sky2) 0 190px,#0000 191px), radial-gradient(circle at 98% 108%,var(--sky2) 0 150px,#0000 151px)}
+.step{width:min(620px,100%);display:grid;gap:22px;justify-items:center;text-align:center;animation:rise .45s cubic-bezier(.2,.9,.3,1.2)}
+.step>p{max-width:46ch;font-size:19px}
+.step .wide{width:100%;text-align:left}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+.mascot{width:min(230px,52vw);animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-9px)}}
+.mascot .lid{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;width:100%}
+.pick button{display:grid;justify-items:start;text-align:left;gap:6px;padding:20px;border-color:var(--line);align-content:start}
+.pick button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 5px 0 var(--ink)}
+.pick p,.pick small{font-weight:500}
+.kinds{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.kinds button{justify-items:center;text-align:center;padding:16px 10px;min-height:0}
+.count{font-size:clamp(58px,15vw,112px);line-height:1;font-weight:900;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.bar{height:20px;width:100%;border:2px solid var(--ink);border-radius:12px;background:var(--paper);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--nope);width:0;transition:width .6s}
+.card{background:var(--paper);border-radius:24px;padding:22px}
+.how{margin:0;padding:0;list-style:none;display:grid;gap:14px;counter-reset:n}
+.how li{counter-increment:n;padding-left:44px;position:relative;min-height:32px;padding-top:3px}
+.how li::before{content:counter(n);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:11px;background:var(--ink);color:var(--paper);font-weight:900;display:grid;place-items:center}
+.copy{display:flex;gap:10px;align-items:center;background:var(--wash);border-radius:14px;padding:8px 8px 8px 15px;margin-top:8px}
+.copy b{overflow-wrap:anywhere;flex:1;user-select:all}
+.qr{width:180px;background:#fff;border-radius:18px;padding:6px;display:block;margin:auto}
+.wait{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.5}}
+
+/* Dashboard */
+.top{padding:max(18px,env(safe-area-inset-top)) max(18px,calc((100vw - 1160px)/2)) 78px}
+.brand{display:flex;gap:10px;align-items:center;font-weight:900;font-size:21px}.brand svg{width:48px}
+.hero{display:grid;grid-template-columns:auto 1fr;gap:12px 30px;align-items:center;padding-top:16px}
+.hero .mascot{width:clamp(110px,18vw,190px)}
+.hero p{font-size:19px}
+.sheet{background:light-dark(#f3f9fd,#0c1530);border-radius:34px 34px 0 0;margin-top:-48px;padding:28px max(18px,calc((100vw - 1160px)/2)) 90px;display:grid;gap:26px;min-height:60%}
+.cols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:26px;align-items:start}
+.chart{display:flex;gap:3px;height:170px;align-items:flex-end;margin-top:16px}
+.chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;border-radius:5px}
+.chart div:hover{background:var(--wash)}
+.chart i{display:block;background:var(--ok)}.chart i:first-child{border-radius:5px 5px 0 0}.chart i.n{background:var(--nope)}
+.axis{display:flex;justify-content:space-between;color:var(--soft);font-size:14px;margin-top:7px}
+.key{color:var(--nope);font-weight:850}
+.devices{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.devices button{display:grid;justify-items:start;justify-content:start;text-align:left;padding:18px;gap:2px;border-color:var(--line);border-radius:22px}
+.devices button:hover{border-color:var(--ink)}
+.devices button.add{border-style:dashed;background:none;place-content:center;justify-items:center;min-height:96px;border-color:var(--soft)}
+.list{list-style:none;margin:12px 0 0;padding:0}
+.list li{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:1.5px solid var(--line)}
+.list .name{flex:1;overflow-wrap:anywhere;font-weight:750;line-height:1.3}
+.list .name small{display:block;font-weight:500;color:var(--soft)}
+.tag{font-weight:900;color:var(--nope);transform:rotate(-7deg);border:2.5px solid;border-radius:8px;padding:0 7px;font-size:14px;line-height:22px;flex:none}
+.ok{color:var(--soft);font-size:14px;width:53px;text-align:center;flex:none}
+.top8 li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;position:relative}
+.top8 i{grid-column:1/-1;height:7px;border-radius:4px;background:var(--nope)}
+.seg{display:flex;background:var(--wash);border-radius:14px;padding:3px}
+.seg button{border:0;background:none;min-height:42px;padding:4px 14px;font-size:15px;box-shadow:none!important;transform:none!important;border-radius:12px}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.find{flex:1 1 170px;width:auto}
+dialog{border:0;border-radius:28px;padding:26px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 40px);background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:#0b1430a8}
+dialog[open]{animation:rise .3s}
+
+/* The first NOPE */
+.boom{position:fixed;inset:0;z-index:9;background:light-dark(#e02d1b,#c5230f);color:#fff;display:grid;place-content:center;justify-items:center;text-align:center;gap:24px;padding:20px;overflow:hidden;animation:flash .25s}
+.boom strong{font-size:clamp(96px,24vw,270px);line-height:.85;font-weight:950;letter-spacing:-.05em;border:clamp(8px,1.6vw,20px) solid;border-radius:.16em;padding:.08em .14em .1em;animation:slam .5s cubic-bezier(.2,1.6,.4,1) both;transform:rotate(-7deg)}
+@keyframes slam{from{opacity:0;transform:rotate(9deg) scale(3.4)}}@keyframes flash{from{background:#fff}}
+.boom p{margin-top:clamp(14px,4vw,48px);font-size:21px;max-width:32ch;position:relative}.boom button{color:#17223b;background:#fff;border-color:#fff;position:relative}
+.ad{position:absolute;top:-90px;background:#ffe36b;color:#17223b;font-weight:900;padding:12px 18px;border-radius:7px;animation:fall 2.6s cubic-bezier(.4,0,.9,.6) both}
+@keyframes fall{to{transform:translateY(125vh) rotate(var(--r))}}
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));translate:-50%;background:var(--ink);color:var(--paper);padding:13px 21px;border-radius:16px;font-weight:750;z-index:10;animation:rise .3s;max-width:calc(100vw - 32px)}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.card{padding:18px}.sheet{padding-inline:12px}.hero{grid-template-columns:minmax(0,1fr);padding-top:4px}.hero .mascot{width:120px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.ad{display:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<noscript>CloudNope needs JavaScript.</noscript>
+<script nonce="%NONCE%">
+{
+const BOOT = "%BOOT%"
+const app = document.getElementById('app')
+const TOKEN = 'https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=' + encodeURIComponent(JSON.stringify([
+  { key: 'teams', type: 'edit' }, { key: 'account_analytics', type: 'read' }, { key: 'account_settings', type: 'read' }])) + '&name=CloudNope'
+const KINDS = { iphone: 'iPhone or iPad', mac: 'Mac', android: 'Android', windows: 'Windows', browser: 'One browser', router: 'Whole home' }
+
+// Domain and device names come from outside, so they are only ever added as text.
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag)
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v)
+    else if (k === 'style') el.style.cssText = v
+    else el.setAttribute(k, v === true ? '' : v)
+  }
+  el.append(...kids.flat(9).filter(k => k != null && k !== false))
+  return el
+}
+const btn = (text, onclick, cls = '', more) => h('button', { type: 'button', class: cls, onclick, ...more }, text)
+const link = (text, href, cls) => h('a', { href, class: cls, target: '_blank', rel: 'noopener' }, text)
+const n = x => Number(x).toLocaleString()
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+const FACES = {
+  meh: '<path d="M78 92l24 8M152 92l-24 8" stroke-width="7"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M100 138q15-10 30 0" fill="none" stroke-width="6"/>',
+  happy: '<path d="M86 113q9-13 18 0M126 113q9-13 18 0" fill="none" stroke-width="6"/><path d="M96 128q19 24 38 0z"/>',
+  busy: '<path d="M80 88l22 10M150 88l-22 10" stroke-width="8"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M102 136h27" stroke-width="7"/>',
+  asleep: '<path d="M86 110q9 9 18 0M126 110q9 9 18 0" fill="none" stroke-width="6"/><circle cx="115" cy="136" r="6"/>',
+}
+function mascot(face) {
+  const el = h('div', { class: 'mascot', 'aria-hidden': 'true' })
+  el.innerHTML = `<svg viewBox="0 0 230 180"><path d="M55 164a42 42 0 0 1-4-84 62 62 0 0 1 117-14 50 50 0 0 1 11 98z" fill="var(--cloud)"/><path d="M55 164a42 42 0 0 1-38-24c32 13 130 15 188-9a50 50 0 0 1-26 33z" fill="var(--shade)"/><g fill="#17223b" stroke="#17223b" stroke-linecap="round" stroke-linejoin="round" stroke-width="0">${FACES[face]}</g></svg>`
+  return el
+}
+
+function toast(text) {
+  document.querySelector('.toast')?.remove()
+  const el = h('div', { class: 'toast', role: 'status' }, text)
+  document.body.append(el)
+  setTimeout(() => el.remove(), 4500)
+}
+
+async function api(path, body) {
+  let res
+  try {
+    res = await fetch('/api/' + path, body === undefined ? { redirect: 'manual' } : {
+      method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+  } catch { throw new Error("Can't reach your dashboard. Check your connection.") }
+  // The sign-in expired, so go and sign in again.
+  if (BOOT.locked && (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403)) { location.reload(); return new Promise(() => {}) }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw Object.assign(new Error(data.error ?? 'Something went wrong. Try again.'), { code: data.code })
+  return data
+}
+
+// Disables the button while it works, and shows what went wrong if it fails.
+const act = work => async e => {
+  const b = e.currentTarget
+  b.disabled = true
+  try { await work() } catch (err) { toast(err.message) } finally { b.disabled = false }
+}
+
+const step = (face, ...kids) => {
+  const title = document.querySelector('.step h1')?.textContent
+  const box = h('div', { class: 'step' }, mascot(face), ...kids)
+  app.replaceChildren(h('main', { class: 'stage' }, box))
+  // Picking an option redraws the same step, which shouldn't jump.
+  if (title && title === box.querySelector('h1')?.textContent) box.style.animation = 'none'
+  else scrollTo(0, 0)
+}
+
+/* ---------- Before sign-in exists ---------- */
+function welcome() {
+  if (!BOOT.email) return step('meh', h('h1', {}, 'One thing missing'), h('p', {}, 'Add your email so only you can open this. In Cloudflare, open this Worker, then Settings, Variables and Secrets, and set OWNER_EMAIL.'), btn('Check again', () => location.reload(), 'main big'))
+  step('meh', h('h1', {}, 'Ads? Nope.'), h('p', {}, 'Your own ad blocker is almost ready. First, let’s lock the door so only you can get in.'),
+    btn(`Lock it to ${BOOT.email}`, lockDoor, 'main big'))
+}
+
+async function lockDoor() {
+  step('busy', h('h1', {}, 'Locking the door'), h('p', { class: 'wait' }, 'Setting up your private sign-in.'))
+  try { await api('lock', {}) } catch (e) { return lockFailed(e) }
+  for (let i = 0; i < 45; i++) {
+    const r = await fetch('/api/state', { redirect: 'manual', cache: 'no-store' }).catch(() => null)
+    if (r && (r.type === 'opaqueredirect' || r.status === 401)) break
+    await sleep(2000)
+  }
+  step('happy', h('h1', {}, 'Locked. It’s all yours.'), h('p', {}, 'Cloudflare will email you a code. Enter it and you’re in.'), btn('Sign in', () => location.reload(), 'main big'))
+}
+
+function lockFailed(e) {
+  const help = {
+    zerotrust: ['Turn on Zero Trust', 'Cloudflare needs you to do this one by hand. Pick a team name and the Free plan. It asks for a payment method, but the Free plan costs nothing.', link('Open Zero Trust', 'https://one.dash.cloudflare.com/', 'btn main big')],
+    token: ['That token didn’t work', 'Make a new one with this link. In Cloudflare, open this Worker, then Settings, Variables and Secrets, and paste it into CLOUDNOPE_TOKEN.', link('Create a token', TOKEN, 'btn main big')],
+    account: ['Wrong account', e.message, link('Create a token', TOKEN, 'btn main big')],
+  }[e.code] ?? ['That didn’t work', 'Cloudflare gave this reason:', null]
+  step('meh', h('h1', {}, help[0]), h('p', {}, help[1]), !['zerotrust', 'account'].includes(e.code) && h('p', { class: 'err' }, e.message), h('div', { class: 'row' }, help[2], btn('Try again', lockDoor, 'big')))
+}
+
+/* ---------- Setup ---------- */
+let S, timer
+const load = async () => (S = await api('state'))
+
+function guess() {
+  const ua = navigator.userAgent
+  if (/Android/.test(ua)) return 'android'
+  if (/iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1)) return 'iphone'
+  return /Mac/.test(ua) ? 'mac' : /Windows/.test(ua) ? 'windows' : 'browser'
+}
+
+function listCards(chosen, pick) {
+  return h('div', { class: 'pick' }, Object.entries(S.choices).map(([key, c]) => btn([
+    h('h2', {}, c.title), h('p', {}, c.about), h('small', { class: 'soft' }, c.credit)], () => pick(key), '', { 'aria-pressed': String(key === chosen) })))
+}
+
+function chooseList(chosen = 'balanced') {
+  step('happy', h('h1', {}, 'You’re in. How grumpy should I be?'), listCards(chosen, chooseList),
+    btn('Start blocking', act(async () => { await api('choice', { choice: chosen }); fillLists() }), 'main big'))
+}
+
+async function fillLists() {
+  const count = h('div', { class: 'count' }, '0'), fill = h('i'), note = h('p', { class: 'soft', role: 'status' }, 'Loading the list into your Cloudflare account.')
+  const next = btn('Add a device while this runs', () => { stop = true; addDevice() }, 'plain')
+  let shown = 0, target = 0, stop = false, waits = 0
+  step('busy', h('div', {}, count, h('h2', {}, 'domains getting a nope')), h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Loading the blocklist' }, fill), note, next)
+  const tick = setInterval(() => { shown += Math.ceil((target - shown) / 9); count.textContent = n(shown) }, 50)
+  while (!stop) {
+    try {
+      const r = await api('sync', {})
+      if (r.busy) { await sleep(2500); continue }
+      waits = 0
+      target = r.domains
+      fill.style.width = `${100 * r.done / r.total}%`
+      if (r.finished) {
+        note.textContent = r.full ? 'That’s all the lists your Cloudflare account has room for. It still blocks plenty.' : 'Done. Updates arrive by themselves.'
+        fill.style.width = '100%'
+        next.textContent = 'Add your first device'
+        next.className = 'main big'
+        break
+      }
+    } catch (e) {
+      note.textContent = `${e.message} Trying again.`
+      await sleep(Math.min(30000, 3000 * ++waits))
+    }
+  }
+  setTimeout(() => clearInterval(tick), stop ? 0 : 4000)
+}
+
+function addDevice(kind = guess()) {
+  clearInterval(timer)
+  const usual = { iphone: /iPad/.test(navigator.userAgent) ? 'iPad' : 'iPhone', mac: 'Mac', android: 'Android phone', windows: 'Windows PC', browser: 'Browser', router: 'Home' }[kind]
+  const name = h('input', { id: 'name', maxlength: 40, value: usual, autocomplete: 'off' })
+  const ip = kind === 'router' && h('input', { id: 'ip', value: S.ip, placeholder: '203.0.113.7', inputmode: 'decimal', autocomplete: 'off' })
+  step('happy', h('h1', {}, 'What are we protecting?'),
+    h('div', { class: 'pick kinds' }, Object.entries(KINDS).map(([k, label]) => btn(label, () => addDevice(k), '', { 'aria-pressed': String(k === kind) }))),
+    h('div', { class: 'wide stack' }, h('label', {}, 'Name', name),
+      ip && h('label', {}, 'Your home’s public IPv4 address', ip, h('small', { class: 'soft' }, 'Everything at home shows up as one device. If your provider changes this address, add it again.'))),
+    btn('Add it', act(async () => {
+      const d = await api('device/add', { kind, name: name.value, ip: ip ? ip.value : undefined })
+      await load()
+      showDevice(d.id)
+    }), 'main big'),
+    btn(S.onboarded ? 'Back to dashboard' : 'Skip for now', finish, 'plain'))
+}
+
+const copyable = text => h('div', { class: 'copy' }, h('b', {}, text), btn('Copy', async e => {
+  const b = e.currentTarget
+  try { await navigator.clipboard.writeText(text); b.textContent = 'Copied' } catch { toast('Select the text and copy it.') }
+}, 'small'))
+
+function instructions(d) {
+  const doh = `https://${d.host}/dns-query`, here = guess() === d.kind, li = (...k) => h('li', {}, ...k)
+  const get = h('a', { class: 'btn main', href: `/profile?id=${encodeURIComponent(d.id)}` }, 'Download profile')
+  const scan = [li('Scan this with it, and sign in.', h('img', { class: 'qr', alt: 'QR code that opens this page', src: `/qr?id=${encodeURIComponent(d.id)}` })), li('Follow the steps it shows.')]
+  return h('ol', { class: 'how' }, {
+    iphone: () => here ? [li('Tap this in Safari, then Allow. ', h('div', {}, get)), li('Open Settings and tap Profile Downloaded, near the top.'), li('Tap Install.')] : scan,
+    mac: () => [li(h('div', {}, get)), li('Open the downloaded file.'), li('Open System Settings and search for Profiles. Double-click CloudNope, then Install.')],
+    android: () => [li('Open Settings and search for Private DNS.'), li('Choose the option to enter a provider hostname.'), li('Enter this, then Save.', copyable(d.host))],
+    windows: () => [li('This covers Chrome, Edge and Brave. Open the browser’s settings and search for secure DNS.'), li('Turn it on and choose a custom provider.'), li('Paste this.', copyable(doh))],
+    browser: () => [li('Open your browser’s settings and search for secure DNS, or DNS over HTTPS in Firefox.'), li('Choose a custom provider.'), li('Paste this.', copyable(doh))],
+    router: () => [li('Open your router’s settings and find DNS servers.'), li('Replace them with these.', (d.ipv4 ?? '').split(', ').filter(Boolean).map(copyable)), li('Save, then restart the router.')],
+  }[d.kind]())
+}
+
+function showDevice(id) {
+  clearInterval(timer)
+  const d = S.devices.find(x => x.id === id)
+  if (!d) { toast('That device no longer exists.'); return finish() }
+  const seen = h('p', { class: d.last_seen ? '' : 'soft wait', role: 'status' }, d.last_seen ? `We can see ${d.name}.` : `Listening for ${d.name}. The first lookups can take a few minutes to show up.`)
+  step(d.last_seen ? 'happy' : 'meh', h('h1', {}, `Set up ${d.name}`), h('div', { class: 'card wide' }, instructions(d)), seen,
+    h('div', { class: 'row', style: 'justify-content:center' }, btn('Test this device', act(testHere), 'main big'), btn(S.onboarded ? 'Done' : 'Go to my dashboard', finish, 'big')),
+    btn('Add another device', () => addDevice(), 'plain'))
+  if (d.last_seen) return
+  timer = setInterval(async () => {
+    if (document.hidden) return
+    try { await api('refresh', {}); await load() } catch { return }
+    if (seen.isConnected && S.devices.find(x => x.id === id)?.last_seen) {
+      clearInterval(timer)
+      seen.textContent = `There it is. We can see ${d.name}!`
+      seen.className = ''
+      document.querySelector('.mascot').replaceWith(mascot('happy'))
+    }
+  }, 20000)
+}
+
+// Asks for a well-known ad server. If the request fails, it was blocked somewhere on this device.
+async function testHere() {
+  let blocked = false
+  try {
+    await fetch(`https://ad.doubleclick.net/favicon.ico?${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) })
+  } catch { blocked = navigator.onLine }
+  if (blocked) return nope('An ad server just tried to load here and got nothing.')
+  toast('The ad got through. If you just finished, wait a minute and test again.')
+}
+
+function nope(text) {
+  const close = btn('Lovely', () => el.remove(), 'big')
+  const el = h('div', { class: 'boom', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Nope', onkeydown: e => e.key === 'Escape' && el.remove() },
+    ['BUY NOW', 'AD', 'You won!', '50% OFF', 'AD', 'Click me', 'Hot deals', 'AD', 'Free!!', 'Subscribe'].map((t, i) =>
+      h('span', { class: 'ad', 'aria-hidden': 'true', style: `left:${i * 10 + 1}%;--r:${(i % 2 ? 1 : -1) * (120 + i * 30)}deg;animation-delay:${(i * 7 % 10) / 9}s` }, t)),
+    h('strong', {}, 'NOPE'), h('p', {}, text), close)
+  document.body.append(el)
+  close.focus()
+}
+
+async function finish() {
+  clearInterval(timer)
+  if (location.pathname !== '/' || location.hash) history.replaceState(null, '', '/')
+  if (!S.onboarded) await api('onboarded', {}).catch(() => {})
+  try { await load() } catch (e) { toast(e.message) }
+  dashboard()
+}
+
+/* ---------- Dashboard ---------- */
+const view = { show: '', device: '', q: '', rows: [], more: false }
+const clock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const when = t => new Date(t).toDateString() === new Date().toDateString() ? clock(t) : `${new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${clock(t)}`
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 60000)
+  return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString()
+}
+
+function totals(device) {
+  let blocked = 0, all = 0
+  for (const r of S.stats.hours) if (!device || r.device === device) { all += r.count; if (r.blocked) blocked += r.count }
+  return { blocked, all }
+}
+
+function chart() {
+  const hours = Array.from({ length: 24 }, (_, i) => ({ hour: S.stats.hour - 23 + i, 0: 0, 1: 0 }))
+  for (const r of S.stats.hours) { const x = hours[r.hour - S.stats.hour + 23]; if (x) x[r.blocked] += r.count }
+  const max = Math.max(1, ...hours.map(x => x[0] + x[1]))
+  return [h('div', { class: 'chart', role: 'img', 'aria-label': `Lookups per hour. ${n(totals().blocked)} of ${n(totals().all)} blocked in 24 hours.` },
+    hours.map(x => h('div', { title: `${clock(x.hour * 3600000)}: ${n(x[1])} blocked, ${n(x[0])} allowed` }, h('i', { style: `height:${100 * x[0] / max}%` }), h('i', { class: 'n', style: `height:${100 * x[1] / max}%` })))),
+  h('div', { class: 'axis' }, h('span', {}, clock(hours[0].hour * 3600000)), h('span', {}, clock(hours[12].hour * 3600000)), h('span', {}, 'Now'))]
+}
+
+const setRule = (domain, action, device) => act(async () => {
+  await api('custom', { domain, action, device })
+  await load()
+  toast(action === 'allow' ? `${domain} is allowed. It can take a minute.` : action === 'block' ? `${domain} gets a nope.` : `${domain} is back to normal.`)
+  refresh()
+})
+
+function logRow(r) {
+  const device = S.devices.find(d => d.id === r.device), rule = S.custom.find(c => c.domain === r.domain && !c.device)
+  const flip = r.blocked ? 'allow' : 'block'
+  return h('li', {}, r.blocked ? h('span', { class: 'tag' }, 'NOPE') : h('span', { class: 'ok' }, 'Allowed'),
+    h('div', { class: 'name' }, r.domain, h('small', {}, `${device?.name ?? 'Removed device'}, ${when(r.minute * 60000)}${r.count > 1 ? `, ${n(r.count)} times` : ''}`)),
+    rule ? h('small', { class: 'soft' }, rule.action === 'allow' ? 'Always allowed' : 'Always blocked') : btn(r.blocked ? 'Allow' : 'Block', setRule(r.domain, flip), 'small', { 'aria-label': `${r.blocked ? 'Allow' : 'Block'} ${r.domain}` }))
+}
+
+let asked = 0
+async function loadLog(more) {
+  const ask = ++asked, box = document.getElementById('log')
+  if (!box) return
+  const p = new URLSearchParams({ show: view.show, device: view.device, q: view.q })
+  if (more && view.rows.length) p.set('before', view.rows.at(-1).minute)
+  let rows
+  try { rows = await api('log?' + p) } catch (e) { return toast(e.message) }
+  if (ask !== asked || !box.isConnected) return
+  view.rows = more ? view.rows.concat(rows) : rows
+  view.more = rows.length === 100
+  box.replaceChildren(...view.rows.map(logRow))
+  if (!view.rows.length) box.append(h('li', { class: 'soft' }, view.q || view.show || view.device ? 'Nothing matches.' : 'Quiet so far. Lookups can take a few minutes to arrive.'))
+  if (view.more) box.append(h('li', {}, btn('Show more', act(() => loadLog(true)), 'small')))
+}
+
+function dashboard() {
+  clearInterval(timer)
+  const t = totals(), paused = S.paused > Date.now()
+  const seg = (label, v) => btn(label, e => { view.show = v; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); loadLog() }, '', { 'aria-pressed': String(view.show === v) })
+  let typing
+  const top = S.stats.top, most = top[0]?.count || 1
+  const pauseBtn = m => btn(m === 60 ? '1 hour' : `${m} min`, act(async () => { await api('pause', { minutes: m }); await load(); dashboard() }), 'small')
+  const loading = S.choice && S.lists.done < S.lists.total && !S.lists.full
+  app.replaceChildren(
+    h('header', { class: 'top' },
+      h('div', { class: 'row' }, h('span', { class: 'brand' }, 'CloudNope'), btn('Settings', settings, 'small push')),
+      h('div', { class: 'hero' }, mascot(paused ? 'asleep' : t.blocked ? 'happy' : 'meh'), h('div', { class: 'stack' },
+        h('h1', {}, paused ? `Napping until ${clock(S.paused)}` : t.blocked ? `${n(t.blocked)} nopes today` : S.devices.length ? 'Ready and waiting' : 'Nobody to protect yet'),
+        h('p', {}, paused ? 'Ads can get through right now.' : t.all ? `${Math.round(100 * t.blocked / t.all)}% of ${n(t.all)} lookups in the last 24 hours.` : S.devices.length ? 'Your numbers show up a few minutes after a device connects.' : 'Add a device to start blocking.'),
+        S.devices.length > 0 && h('div', { class: 'row' }, paused ? btn('Wake up', act(async () => { await api('pause', { minutes: 0 }); await load(); dashboard() }), 'main') : [h('span', {}, 'Pause for'), pauseBtn(5), pauseBtn(30), pauseBtn(60)])))),
+    h('main', { class: 'sheet' },
+      S.problems.map(p => h('div', { class: 'err' }, p)),
+      !S.choice && h('div', { class: 'card row' }, h('h2', {}, 'No blocklist yet'), btn('Pick one', () => chooseList(), 'main push')),
+      loading && h('div', { class: 'card row' }, h('div', {}, h('h2', {}, `Loading blocklist: ${Math.round(100 * S.lists.done / S.lists.total)}%`), h('p', { class: 'soft' }, 'It carries on by itself.')), btn('Watch', fillLists, 'push')),
+      h('section', { class: 'stack' }, h('h2', {}, 'Devices'), h('div', { class: 'devices' },
+        S.devices.map(d => { const x = totals(d.id); return btn([h('h3', {}, d.name), h('span', {}, x.all ? `${n(x.blocked)} nopes` : KINDS[d.kind]), h('small', { class: 'soft' }, d.last_seen ? `Seen ${ago(d.last_seen)}` : 'Not seen yet')], () => deviceSheet(d)) }),
+        btn('Add a device', () => addDevice(), 'add'))),
+      h('div', { class: 'cols' },
+        h('section', { class: 'card' }, h('h2', {}, 'Last 24 hours'), h('p', { class: 'soft' }, h('span', { class: 'key' }, 'Red'), ' was blocked.'), chart()),
+        h('section', { class: 'card' }, h('h2', {}, 'Most blocked'), top.length ? h('ul', { class: 'list top8' }, top.slice(0, 5).map(r => h('li', {}, h('span', { class: 'name' }, r.domain), h('span', {}, n(r.count)), h('i', { style: `width:${Math.max(2, 100 * r.count / most)}%` })))) : h('p', { class: 'soft' }, 'Nothing yet.'))),
+      h('section', { class: 'card' },
+        h('div', { class: 'row' }, h('h2', {}, 'What’s been asking'), S.ingestedAt && h('small', { class: 'soft push' }, `Updated ${ago(S.ingestedAt)}`)),
+        h('div', { class: 'row', style: 'margin-top:14px' }, h('div', { class: 'seg' }, seg('All', ''), seg('Blocked', 'blocked'), seg('Allowed', 'allowed')),
+          h('select', { id: 'device', 'aria-label': 'Device', onchange: e => { view.device = e.target.value; loadLog() } }, h('option', { value: '' }, 'Every device'), S.devices.map(d => h('option', { value: d.id, selected: view.device === d.id }, d.name))),
+          h('input', { id: 'find', class: 'find', type: 'search', placeholder: 'Find a domain', 'aria-label': 'Find a domain', value: view.q, oninput: e => { clearTimeout(typing); view.q = e.target.value; typing = setTimeout(loadLog, 350) } })),
+        h('ul', { class: 'list', id: 'log' }, h('li', { class: 'soft' }, 'Loading.')))))
+  loadLog()
+  if (t.blocked && !S.celebrated) {
+    S.celebrated = true
+    api('celebrated', {}).catch(() => {})
+    nope(top[0] ? `Your first blocked lookups are in. ${top[0].domain} says hi.` : 'Your first blocked lookups are in.')
+  }
+  timer = setInterval(async () => {
+    const box = document.activeElement
+    if (document.hidden || view.rows.length > 100 || document.querySelector('dialog,.boom') || /INPUT|SELECT/.test(box?.tagName)) return
+    try { await load(); refresh() } catch { /* The next try may work. */ }
+  }, 60000)
+}
+function refresh() {
+  if (!document.getElementById('log')) return
+  const y = scrollY
+  dashboard()
+  scrollTo(0, y)
+}
+
+function sheet(title, ...kids) {
+  document.querySelector('dialog')?.remove()
+  const d = h('dialog', { 'aria-label': title, onclose: () => d.remove(), onclick: e => e.target === d && d.close() },
+    h('div', { class: 'stack' }, h('div', { class: 'row' }, h('h2', {}, title), btn('Close', () => d.close(), 'small push')), ...kids))
+  document.body.append(d)
+  d.showModal()
+  return d
+}
+
+// Needs a second tap, so nothing is removed by accident.
+const twice = (label, sure, work) => {
+  let armed = false
+  const b = btn(label, e => {
+    if (armed) return act(work)(e)
+    armed = true
+    b.textContent = sure
+    setTimeout(() => { if (!b.disabled) { armed = false; b.textContent = label } }, 5000)
+  })
+  return b
+}
+
+function deviceSheet(d) {
+  const s = sheet(d.name, h('p', {}, d.last_seen ? `Last seen ${ago(d.last_seen)}.` : 'Not seen yet. Finish setting it up to start blocking.'),
+    h('div', { class: 'row' }, btn('Setup steps', () => { s.close(); showDevice(d.id) }, 'main'), btn('See its lookups', () => { view.device = d.id; s.close(); refresh(); document.getElementById('log').scrollIntoView({ block: 'center' }) })),
+    h('p', { class: 'soft' }, 'Before removing it, turn off CloudNope on the device. Otherwise it may lose its internet connection.'),
+    h('div', {}, twice('Remove device', 'Yes, it’s turned off there', async () => { await api('device/remove', { id: d.id }); view.device = ''; await load(); s.close(); refresh() })))
+}
+
+function settings() {
+  const domain = h('input', { id: 'rule', placeholder: 'example.com', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false' })
+  const who = h('select', { id: 'who' }, h('option', { value: '' }, 'Every device'), S.devices.map(d => h('option', { value: d.id }, d.name)))
+  const save = action => act(async () => { await api('custom', { domain: domain.value, action, device: who.value }); await load(); refresh(); settings() })
+  const s = sheet('Settings',
+    h('h3', {}, 'Blocklist'), listCards(S.choice, async key => {
+      if (key === S.choice) return
+      try { await api('choice', { choice: key }); await load(); s.close(); fillLists() } catch (e) { toast(e.message) }
+    }),
+    S.lists.updated && h('small', { class: 'soft' }, `${n(S.lists.count)} domains, updated ${ago(Date.parse(S.lists.updated))}.`),
+    h('h3', {}, 'Your own rules'), h('label', {}, 'Domain', domain), h('label', {}, 'For', who),
+    h('div', { class: 'row' }, btn('Always block', save('block')), btn('Always allow', save('allow'))),
+    S.custom.length > 0 && h('ul', { class: 'list', style: 'margin:0' }, S.custom.map(c => h('li', {}, h('div', { class: 'name' }, c.domain, h('small', {}, `${c.action === 'allow' ? 'Always allowed' : 'Always blocked'}${c.device ? ` on ${S.devices.find(d => d.id === c.device)?.name}` : ''}`)),
+      btn('Remove', act(async () => { await api('custom', { domain: c.domain, device: c.device }); await load(); refresh(); settings() }), 'small', { 'aria-label': `Remove the rule for ${c.domain}` })))),
+    h('h3', {}, 'New devices'), h('p', {}, 'On any new device, open this address and it shows you what to do.', copyable(`${location.host}/setup`)),
+    h('h3', {}, 'Uninstall'), h('p', { class: 'soft' }, 'Turn off CloudNope on every device first, or they may lose their internet connection. This removes your lists, rules, devices and history.'),
+    h('div', {}, twice('Remove everything', 'Yes, remove everything', async () => {
+      clearInterval(timer)
+      for (;;) { const r = await api('uninstall', {}); if (r.busy) await sleep(2500); else if (!r.left) break }
+      s.close()
+      step('asleep', h('h1', {}, 'All cleaned up'), h('p', {}, 'Last step: delete the CloudNope Worker, database and API token in Cloudflare, and the CloudNope app under Access.'), link('Open Cloudflare', 'https://dash.cloudflare.com/?to=/:account/workers-and-pages', 'btn main big'))
+    })))
+}
+
+async function start() {
+  if (!BOOT.locked) return welcome()
+  try { await load() } catch (e) { return step('meh', h('h1', {}, 'That didn’t load'), h('p', {}, e.message), btn('Try again', () => location.reload(), 'main big')) }
+  const id = new URLSearchParams(location.hash.slice(1)).get('device')
+  if (id && S.devices.some(d => d.id === id)) return showDevice(id)
+  if (!S.choice) return chooseList()
+  if (location.pathname === '/setup') return addDevice()
+  if (!S.onboarded && S.lists.done < S.lists.total) return fillLists()
+  if (!S.onboarded) return addDevice()
+  dashboard()
+}
+start()
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+# CloudNope
+
+**Ads? Nope.** An ad blocker for all your devices that runs in your own Cloudflare account, for free. Your history never leaves it.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/kidGodzilla/cloudnope)
+
+![The CloudNope dashboard with sample data](docs/dashboard.png)
+
+## Install
+
+1. **[Create your token](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22teams%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_analytics%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&name=CloudNope).** The permissions are filled in. Copy the token.
+2. **Click Deploy to Cloudflare** above. Paste the token and your email.
+3. **Open your new address.** It locks itself to your email, loads a blocklist and walks you through your first device.
+
+Setting up another device later? Open `/setup` at your address on that device.
+
+You need a GitHub or GitLab account, because the button puts your own copy there. If you've never used Cloudflare Zero Trust, Cloudflare also asks you to pick its Free plan and add a payment method. The plan costs nothing.
+
+## What you get
+
+- Blocking on iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router
+- What every device looked up, and what got a nope
+- One-tap allow or block, for everything or one device
+- Pause for a few minutes. It wakes up by itself
+- 30 days of history, and blocklists that update daily
+
+## Good to know
+
+- **It blocks whole domains.** Ads served from the same place as the content, like YouTube's, still get through.
+- **History runs a few minutes behind.** Cloudflare may sample very busy accounts.
+- **Your existing Gateway setup is safe.** CloudNope's rules only apply to devices you add here.
+- **Sign-in is handled by Cloudflare Access.** Nothing is served without it.
+
+## Update or remove
+
+**Update:** open your copy on GitHub and pull in the changes from this repo. Cloudflare redeploys it.
+
+**Remove:** turn CloudNope off on each device, then choose Settings, Remove everything. After that, delete the Worker.
+
+**Locked out?** In Cloudflare, delete the CloudNope app under Access and set a different `OWNER_EMAIL` on the Worker. Then open your address to lock it again. Only someone with access to your Cloudflare account can do that.
+
+## Develop
+
+```sh
+npm install
+npm run demo   # the whole app with a pretend Cloudflare
+npm test
+```
+
+Blocklists: [OISD](https://oisd.nl) and [HaGeZi](https://github.com/hagezi/dns-blocklists). Not affiliated with Cloudflare.

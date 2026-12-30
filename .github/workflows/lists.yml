@@ -1,0 +1,25 @@
+name: Publish blocklists
+on:
+  schedule: [{ cron: "17 4 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    # Copies made by the Deploy button read the lists from the original repo.
+    if: github.repository == 'kidGodzilla/cloudnope'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/build-lists.mjs
+      - name: Replace the lists branch
+        working-directory: lists-out
+        run: |
+          git init -q -b lists
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Update blocklists"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lists

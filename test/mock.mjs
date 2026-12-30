@@ -1,0 +1,98 @@
+// A pretend Cloudflare: runs the real Worker in workerd and answers every outgoing request itself.
+import { readFileSync } from 'node:fs'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
+import { convertV4MiniflareOptions, Miniflare, Response } from 'miniflare'
+
+const b64 = x => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('base64url')
+const DOMAINS = ['ad.doubleclick.net', 'app-measurement.com', 'graph.facebook.com', 'metrics.icloud.com', 'sdk.appsflyer.com']
+const FINE = ['icloud.com', 'github.com', 'wikipedia.org', 'open.spotify.com', 'maps.apple.com', 'cdn.jsdelivr.net', 'news.ycombinator.com']
+
+export async function start({ email = 'sam@example.com', listLimit = 100, pieces = 24, fields, port = 0 } = {}) {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const db = { rules: [], lists: [], locations: [{ id: 'theirs', name: 'Office' }], apps: [], idps: [], org: null, traffic: [], calls: [], max: 0, fail: null }
+  let id = 0
+  const chunk = i => JSON.stringify([{ value: `ads${i}.example.com` }, { value: `track${i}.example.net` }])
+  const chunks = Array.from({ length: pieces }, (_, i) => createHash('sha256').update(chunk(i)).digest('hex').slice(0, 16))
+  const ok = result => Response.json({ success: true, errors: [], result })
+  const no = (status, message) => Response.json({ success: false, errors: [{ code: 1, message }] }, { status })
+
+  async function outside(request) {
+    const url = new URL(request.url), { method } = request
+    db.calls.push(`${method} ${url.pathname}`)
+    if (url.hostname === 'raw.githubusercontent.com') {
+      const file = url.pathname.split('/').pop()
+      if (file === 'manifest.json') return Response.json({ count: 71168, updated: new Date().toISOString(), chunks })
+      const i = chunks.indexOf(file.replace('.json', ''))
+      return i < 0 ? new Response('', { status: 404 }) : new Response(chunk(i))
+    }
+    if (url.hostname === 'sam.cloudflareaccess.com') return Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1' }] })
+    if (url.hostname !== 'api.cloudflare.com') return new Response('unexpected host', { status: 500 })
+    if (request.headers.get('Authorization') !== 'Bearer good') return no(401, 'Invalid API Token')
+    const path = url.pathname.replace('/client/v4/', '').replace('accounts/acc/', '')
+    const body = method === 'POST' || method === 'PUT' ? await request.json() : null
+    if (db.fail && `${method} ${path}`.startsWith(db.fail)) return no(400, 'Pretend failure')
+    if (path === 'accounts') return ok([{ id: 'acc' }])
+    if (path === 'gateway') return ok({ id: 'gw' })
+    if (path === 'graphql') return graphql(body)
+    if (path === 'access/organizations') {
+      if (method === 'POST') { if (db.noZeroTrust) return no(400, 'Zero Trust is not enabled'); db.org = { auth_domain: 'sam.cloudflareaccess.com' } }
+      return db.org ? ok(db.org) : no(404, 'not found')
+    }
+    const [area, kind, item] = path.split('/')
+    const set = { 'gateway/rules': 'rules', 'gateway/lists': 'lists', 'gateway/locations': 'locations', 'access/apps': 'apps', 'access/identity_providers': 'idps' }[`${area}/${kind}`]
+    if (method === 'GET') return ok(db[set].length ? db[set] : null)
+    if (method === 'DELETE') { db[set] = db[set].filter(x => x.id !== item); return ok({ id: item }) }
+    if (method === 'PUT') {
+      const old = db[set].find(x => x.id === item)
+      if (!old) return no(404, 'not found')
+      return ok(Object.assign(old, body))
+    }
+    if (set === 'lists' && db.lists.length >= listLimit) return no(400, 'Maximum number of lists reached')
+    if (db[set].some(x => x.name === body.name)) return no(409, 'already exists')
+    const made = { ...body, id: `${set}-${++id}` }
+    if (set === 'locations') Object.assign(made, { doh_subdomain: `sub${id}`, ipv4_destination: '172.64.36.1', ipv4_destination_backup: '172.64.36.2' })
+    if (set === 'apps') made.aud = `aud-${id}`
+    db[set].push(made)
+    return ok(made)
+  }
+
+  function graphql({ query, variables }) {
+    const name = 'gatewayResolverQueriesAdaptiveGroups'
+    if (query.includes('settings')) {
+      const available = fields ?? ['queryName', 'locationName', 'resolverDecision', 'policyName', 'datetimeMinute']
+      return Response.json({ data: { viewer: { accounts: [{ settings: { [name]: { enabled: true, availableFields: ['count', ...available.map(f => `dimensions_${f}`)], maxPageSize: 10000, notOlderThan: 86400, maxDuration: 86400 } } }] } }, errors: null })
+    }
+    const rows = db.traffic.filter(r => r.dimensions.datetimeMinute >= variables.s && r.dimensions.datetimeMinute < variables.e)
+    return Response.json({ data: { viewer: { accounts: [{ [name]: rows }] } }, errors: null })
+  }
+
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: [
+      { type: 'ESModule', path: 'dist/index.js', contents: readFileSync('dist/index.js', 'utf8') },
+      ...[...readFileSync('dist/index.js', 'utf8').matchAll(/from "\.\/([^"]+\.(?:html|svg))"/g)].map(m => ({ type: 'Text', path: `dist/${m[1]}`, contents: readFileSync(`dist/${m[1]}`, 'utf8') })),
+    ],
+    modulesRoot: 'dist', compatibilityDate: '2026-12-01', port, d1Databases: { DB: 'db' },
+    bindings: { CLOUDNOPE_TOKEN: 'good', OWNER_EMAIL: email }, outboundService: outside, name: 'cloudnope',
+  }))
+  const d1 = await mf.getD1Database('DB')
+  const sql = readFileSync('migrations/0001_init.sql', 'utf8').replace(/--.*$/gm, '')
+  await d1.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => d1.prepare(s)))
+
+  const token = (claims = {}) => {
+    const now = Math.floor(Date.now() / 1000)
+    const text = `${b64({ alg: 'RS256', kid: 'k1' })}.${b64({ aud: [db.apps[0]?.aud], iss: 'https://sam.cloudflareaccess.com', email, exp: now + 3600, nbf: now - 5, ...claims })}`
+    return `${text}.${sign('sha256', Buffer.from(text), privateKey).toString('base64url')}`
+  }
+  const cron = async minute => (await mf.getWorker()).scheduled({ scheduledTime: new Date(minute * 60000), cron: '* * * * *' })
+
+  // Fills in a believable day for the demo and the tests.
+  function addTraffic(location, minutes, seed = 1) {
+    const now = Math.floor(Date.now() / 60000)
+    for (let m = 1; m < minutes; m += 1 + (m * seed) % 4) {
+      const busy = 1 + Math.round(4 * Math.abs(Math.sin((m / 1440) * Math.PI * 1.7 + seed)))
+      const bad = (m * seed) % 7 < 2, from = bad ? DOMAINS : FINE
+      db.traffic.push({ count: busy, dimensions: { queryName: from[(m * 13 + seed) % from.length], locationName: location, resolverDecision: bad ? 9 : 5, policyName: bad ? 'CloudNope: ads and trackers' : '', datetimeMinute: new Date((now - m) * 60000).toISOString().replace('.000', '') } })
+    }
+  }
+  return { mf, db, d1, token, cron, addTraffic, chunks }
+}

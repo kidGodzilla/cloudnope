@@ -59,6 +59,22 @@ boom.querySelector('button').addEventListener('click', () => boom.close())
 boom.addEventListener('close', () => back.focus({ preventScroll: true }))
 
 
+/* The prompt for agents */
+const copy = document.getElementById('copy'), copied = document.getElementById('copied')
+copy.hidden = false
+copy.addEventListener('click', async () => {
+  const prompt = document.getElementById('prompt')
+  // Emptied first, so a second copy is announced too.
+  copied.textContent = ''
+  try {
+    await navigator.clipboard.writeText(prompt.textContent)
+    copied.textContent = 'Copied. Now paste it into your agent.'
+  } catch {
+    getSelection().selectAllChildren(prompt)
+    copied.textContent = 'That didn’t copy. The text is selected, so copy it yourself.'
+  }
+})
+
 /* The nap */
 const nap = document.getElementById('nap'), napTitle = document.getElementById('nap-title'), napText = document.getElementById('nap-text')
 const napFor = document.getElementById('nap-for'), wake = document.getElementById('wake')

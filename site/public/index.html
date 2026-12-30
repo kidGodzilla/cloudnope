@@ -30,7 +30,7 @@
     <h1><span>Ads?</span> <span>Nope.</span></h1>
     <p>Blocks ads, trackers and anything else you choose, in apps and on websites. Free, in your own Cloudflare account.</p>
     <a class="btn main big" href="https://deploy.workers.cloudflare.com/?url=https://github.com/kidGodzilla/cloudnope">Deploy to Cloudflare</a>
-    <p class="fine">You’ll need <a href="#how">a token</a> first.</p>
+    <p class="fine">You’ll need <a href="#how">a token</a> first. Or <a href="#agent">have your agent guide you</a>.</p>
   </div>
   <div class="demo" id="demo">
     <svg class="mascot" viewBox="0 0 230 180" aria-hidden="true"><path class="body" d="M55 164a42 42 0 0 1-4-84 62 62 0 0 1 117-14 50 50 0 0 1 11 98z"/><path class="shade" d="M55 164a42 42 0 0 1-38-24c32 13 130 15 188-9a50 50 0 0 1-26 33z"/><g class="face meh"><path d="M78 92l24 8M152 92l-24 8" stroke-width="7"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M100 138q15-10 30 0" fill="none" stroke-width="6"/></g><g class="face happy"><path d="M86 113q9-13 18 0M126 113q9-13 18 0" fill="none" stroke-width="6"/><path d="M96 128q19 24 38 0z"/></g></svg>
@@ -141,6 +141,16 @@
       <li><h3>Deploy</h3><p>Paste the token and your email. Your copy goes to your GitHub or GitLab account.</p><a class="btn main" href="https://deploy.workers.cloudflare.com/?url=https://github.com/kidGodzilla/cloudnope">Deploy to Cloudflare</a></li>
       <li><h3>Add a device</h3><p>When the build finishes, open the dashboard link at the end of its log. Works with iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router.</p><p>Setting up your phone? Open <b>cloudnope.com/setup</b> on it and enter that address once.</p></li>
     </ol>
+    <div class="card agent" id="agent">
+      <div>
+        <h3>Have your agent guide your setup</h3>
+        <p>You need a Cloudflare account and a GitHub account. Your agent walks you through both, then the rest. Ask it anything.</p>
+      </div>
+      <div>
+        <p class="prompt" id="prompt">Help me set up CloudNope, an ad blocker that runs in my own Cloudflare account. Read https://cloudnope.com/agents.md and follow it. Start with the accounts I need. Before I install, check the code and tell me what it can do in my account. Then guide me one step at a time. Never ask for my API token, and ask before you change anything.</p>
+        <div class="row"><button type="button" id="copy" hidden>Copy prompt</button><p class="soft" id="copied" role="status">Paste it into Claude Code, Codex, Cursor or similar.</p></div>
+      </div>
+    </div>
   </section>
   <section class="limits" id="faq">
     <h2>Questions? Yep.</h2>
@@ -151,6 +161,8 @@
       <div><dt>Can I use a VPN with CloudNope?</dt><dd>Often, but a VPN usually handles lookups itself, so ads may get through while it’s on. Setting up CloudNope in your browser usually gets around that. On a Mac with Tailscale, setup gives you a command that keeps both working.</dd></div>
       <div><dt>Is it an antivirus?</dt><dd>No. It blocks domains. It doesn’t scan files or fix an infected device.</dd></div>
       <div><dt>Does it block YouTube ads?</dt><dd>No. They come from the same place as the videos, and CloudNope blocks whole domains.</dd></div>
+      <div><dt>Is it secure?</dt><dd>Cloudflare does the part that matters: the blocking and the sign-in. Your dashboard just helps with setup, settings and history. If it goes down, blocking keeps going. The thing to trust is the token. It lets CloudNope change Zero Trust settings, and read analytics and account settings. It stays a secret in your own Cloudflare account, and the dashboard never sends it to your browser.</dd></div>
+      <div><dt>Can my agent check the code?</dt><dd>Please do. It’s open source, and <a href="#agent">the prompt</a> asks for a check before you install. <a href="/agents.md">The guide</a> says where to look. Agents can miss things, but they do read the boring parts.</dd></div>
       <div><dt>Who can see my history?</dt><dd>You, and Cloudflare, which handles every lookup. We can’t. The dashboard keeps 30 days in your own account.</dd></div>
       <div><dt>How many devices can I add?</dt><dd>As many as you like, under 3 names. That’s the limit on Cloudflare’s Free plan. Name them after people, or use one for your whole home. History shows the name, not which device.</dd></div>
       <div><dt>Is it really free?</dt><dd>Yes, on Cloudflare’s Free plan. Cloudflare may ask for a payment method if you’ve never used Zero Trust. You also need a free GitHub or GitLab account for your copy.</dd></div>

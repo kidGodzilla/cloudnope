@@ -16,7 +16,9 @@ Setting up another device later? Open `/setup` at your address on that device.
 
 You need a GitHub or GitLab account, because the button puts your own copy there. If you've never used Cloudflare Zero Trust, Cloudflare also asks you to pick its Free plan and add a payment method. The plan costs nothing.
 
-**No GitHub account, or the button won't connect?** Install from a terminal instead. You need Node.js 22 or later.
+**"Your GitHub authorization has expired"?** On GitHub, [revoke](https://github.com/settings/apps/authorizations) and then [uninstall](https://github.com/settings/installations) Cloudflare Workers and Pages. Reopen the Deploy page, choose **New GitHub connection** and allow **All repositories**. Builds for your other Cloudflare projects stop until you reconnect.
+
+**No GitHub account, or the button still won't connect?** Install from a terminal instead. You need Node.js 22 or later.
 
 ```sh
 git clone https://github.com/kidGodzilla/cloudnope && cd cloudnope && npm install && npm run setup
@@ -40,7 +42,7 @@ git clone https://github.com/kidGodzilla/cloudnope && cd cloudnope && npm instal
 
 ## Update or remove
 
-**Update:** the dashboard tells you when there's a new version. Tap Update and it takes you to the button in your GitHub copy. Your settings stay. Blocklists update by themselves. Installed from a terminal? Run `git pull && npm install && npm run setup`.
+**Update:** the dashboard tells you when there's a new version. Tap Update and commit the updater it offers to your GitHub copy. From then on, updating is one button. Your settings stay. Blocklists update by themselves. Installed from a terminal? Run `git pull && npm install && npm run setup`.
 
 **Reinstall:** just install again. CloudNope finds your old devices and offers to take them over.
 

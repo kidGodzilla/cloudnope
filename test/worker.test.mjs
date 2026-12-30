@@ -238,7 +238,12 @@ test('says when an update is ready', async () => {
   m.db.upstream = '0.10.0'
   await m.cron(184)
   const s = await m.state()
-  assert.deepEqual([s.latest, s.repo], ['0.10.0', 'sam/cloudnope'])
+  assert.equal(s.latest, '0.10.0')
+  assert.equal(s.update.run, 'https://github.com/sam/cloudnope/actions/workflows/update.yml')
+  const add = new URL(s.update.add)
+  assert.equal(add.pathname, '/sam/cloudnope/new/main')
+  assert.match(add.searchParams.get('value'), /scripts\/update\.sh/)
+  assert.ok(s.update.add.length < 2000)
 })
 
 test('an update keeps this install’s names and database', () => {
@@ -279,5 +284,25 @@ fs.writeFileSync('state.json', JSON.stringify(s))
     assert.deepEqual(s.secrets.map(x => x.name), ['OWNER_EMAIL', 'CLOUDNOPE_TOKEN'])
     assert.equal(s.calls.filter(c => c.startsWith('deploy --config wrangler.local.jsonc')).length, 2)
     assert.match(readFileSync(join(dir, 'wrangler.local.jsonc'), 'utf8'), /"database_id": "made-1"/)
+  } finally { rmSync(dir, { recursive: true }) }
+})
+
+test('the updater brings in a new version, commits once, and keeps the copy’s own files', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cloudnope-')), copy = join(dir, 'copy')
+  const sh = (cmd, cwd = copy) => execFileSync('bash', ['-c', cmd], { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GITHUB_STEP_SUMMARY: join(dir, 'summary') } }).toString()
+  const items = 'src migrations scripts test docs package.json package-lock.json README.md LICENSE .gitignore .dev.vars.example wrangler.jsonc'
+  try {
+    sh('git init -q --bare origin.git && git init -q -b main copy && mkdir new', dir)
+    for (const f of items.split(' ')) for (const to of ['copy', 'new']) cpSync(f, join(dir, to, f), { recursive: true })
+    writeFileSync(join(copy, 'wrangler.jsonc'), readFileSync('wrangler.jsonc', 'utf8').replace('"name": "cloudnope"', '"name": "mine"'))
+    writeFileSync(join(copy, 'src/old.js'), '')
+    writeFileSync(join(copy, 'notes.txt'), 'mine')
+    sh('git add -A && git -c user.name=a -c user.email=a@b.c commit -qm first && git remote add origin ../origin.git && git push -qu origin main')
+    for (let i = 0; i < 2; i++) sh('cp -R ../new .new && bash .new/scripts/update.sh')
+    assert.equal(sh('git rev-list --count origin/main').trim(), '2')
+    const files = sh('git ls-tree -r --name-only origin/main')
+    assert.ok(files.includes('notes.txt') && !files.includes('src/old.js') && !files.includes('.new'))
+    assert.match(sh('git show origin/main:wrangler.jsonc'), /"name": "mine"/)
+    assert.match(readFileSync(join(dir, 'summary'), 'utf8'), /Updated to .*\nAlready up to date/s)
   } finally { rmSync(dir, { recursive: true }) }
 })

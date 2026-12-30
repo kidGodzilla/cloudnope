@@ -9,4 +9,4 @@ try {
     .match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1]
 } catch { /* Not a Git checkout. The dashboard explains the update in words instead. */ }
 wrangler('d1', 'migrations', 'apply', 'DB', '--remote')
-wrangler('deploy', ...(repo ? ['--var', `REPO:${repo}`] : []))
+wrangler('deploy', ...(repo ? ['--var', `REPO:${repo}`, `BRANCH:${process.env.WORKERS_CI_BRANCH || 'main'}`] : []))

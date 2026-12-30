@@ -8,6 +8,7 @@ import {
 import { Problem } from './cloudflare.js'
 import { ingest, prune, readLog, summary } from './history.js'
 import { get, getAll, set } from './store.js'
+import { updateLinks } from './update.js'
 import { version } from '../package.json'
 
 const LATEST = 'https://raw.githubusercontent.com/kidGodzilla/cloudnope/main/package.json'
@@ -103,7 +104,7 @@ async function state(env, request) {
     paused: settings.paused > Date.now() ? settings.paused : 0, ingestedAt: settings.ingestedAt ?? null,
     lists: { done, total: chunks.length, count: settings.manifest?.count ?? 0, full: !!settings.full, updated: settings.manifest?.updated ?? null },
     problems: Object.values(settings.problems ?? {}), devices, custom, stats, ip: visitorIp(request), earlier,
-    version, latest: settings.latest && newer(settings.latest, version) ? settings.latest : null, repo: /^[\w.-]+\/[\w.-]+$/.test(env.REPO ?? '') ? env.REPO : null,
+    version, latest: settings.latest && newer(settings.latest, version) ? settings.latest : null, update: updateLinks(env),
   }
 }
 

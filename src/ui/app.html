@@ -520,10 +520,12 @@ const homeOptions = (d, done) => [h('h3', {}, 'Home address'),
   S.ip ? h('div', {}, btn('I’m home, use this connection', moveHome(d, S.ip, done))) : h('p', {}, 'You’re connected over IPv6, so your IPv4 address isn’t visible here.')]
 
 function updateSteps() {
-  if (!S.repo) return void sheet(`Version ${S.latest} is ready`, h('p', {}, 'Installed from a terminal? Run this in your cloudnope folder:'), copyable('git pull && npm install && npm run setup'),
-    h('p', {}, 'Used the Deploy button? Open your copy on GitHub or GitLab. On GitHub, choose Actions, Update CloudNope, then Run workflow.'))
-  sheet(`Version ${S.latest} is ready`, h('ol', { class: 'how' }, h('li', {}, link('Open your Update page', `https://github.com/${S.repo}/actions/workflows/update.yml`, 'btn main')),
-    h('li', {}, 'Choose Run workflow, twice.'), h('li', {}, 'Cloudflare deploys it in a few minutes. Your settings and history stay.')))
+  const title = `Version ${S.latest} is ready`
+  if (!S.update) return void sheet(title, h('p', {}, 'Installed from a terminal? Run this in your cloudnope folder:'), copyable('git pull && npm install && npm run setup'),
+    h('p', {}, 'Used the Deploy button? See Update in the ', link('CloudNope guide', 'https://github.com/kidGodzilla/cloudnope#update-or-remove'), '.'))
+  sheet(title, h('h3', {}, 'First update'), h('p', {}, 'Add the updater to your GitHub copy: choose Commit changes, twice. It updates right away.'), h('div', {}, link('Add the updater', S.update.add, 'btn main')),
+    h('h3', {}, 'Updated before'), h('p', {}, 'Choose Run workflow, twice.'), h('div', {}, link('Open the updater', S.update.run, 'btn')),
+    h('p', { class: 'soft' }, 'Cloudflare deploys it in a few minutes. Your settings and history stay.'))
 }
 
 function deviceSheet(d) {

@@ -50,6 +50,10 @@ label{display:grid;gap:6px;font-weight:800}
 @keyframes float{50%{transform:translateY(-9px)}}
 .mascot .lid{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite}
 @keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.mascot .chew{animation:chew 3.4s ease-in-out infinite}
+@keyframes chew{0%,30%,100%{transform:translateX(-3px)}50%,80%{transform:translateX(1px)}}
+.mascot .peer{animation:peer 3.4s ease-in-out infinite}
+@keyframes peer{0%,30%,100%{transform:translateX(-2px)}50%,80%{transform:translateX(3px)}}
 .pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;width:100%}
 .pick button{display:grid;justify-items:start;text-align:left;gap:6px;padding:20px;border-color:var(--line);align-content:start}
 .pick button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 5px 0 var(--ink)}
@@ -151,7 +155,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const FACES = {
   meh: '<path d="M78 92l24 8M152 92l-24 8" stroke-width="7"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M100 138q15-10 30 0" fill="none" stroke-width="6"/>',
   happy: '<path d="M86 113q9-13 18 0M126 113q9-13 18 0" fill="none" stroke-width="6"/><path d="M96 128q19 24 38 0z"/>',
-  busy: '<path d="M80 88l22 10M150 88l-22 10" stroke-width="8"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M102 136h27" stroke-width="7"/>',
+  // Eyes on the work, mouth pulled to one side: concentrating, not cross.
+  busy: '<path d="M81 93q10-5 22 1M127 94q12-6 22-1" fill="none" stroke-width="6"/><g class="peer"><circle cx="98" cy="114" r="6.5"/><circle cx="137" cy="114" r="6.5"/></g><path class="chew" d="M116 139q9 0 17-6" fill="none" stroke-width="7"/>',
   asleep: '<path d="M86 110q9 9 18 0M126 110q9 9 18 0" fill="none" stroke-width="6"/><circle cx="115" cy="136" r="6"/>',
 }
 function mascot(face) {

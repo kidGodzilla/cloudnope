@@ -127,6 +127,8 @@ export const syncLists = env => withLock(env, async () => {
 // https://developers.cloudflare.com/cloudflare-one/traffic-controls/domain-categories/#category-and-subcategory-ids
 // Changing these reaches existing installs by itself.
 const DANGER = '80 83 117 131 191'
+// https://www.cloudflare.com/plans/zero-trust-services/
+const FREE_PLACES = 3
 const DANGER_RULE = `${PREFIX}: dangerous sites`
 
 // True when Cloudflare says no, rather than being busy or not accepting the token.
@@ -264,9 +266,10 @@ export async function addDevice(env, { name, kind, ip, request }) {
     const make = () => left ? cf(env, 'PUT', `gateway/locations/${left.id}`, body) : cf(env, 'POST', 'gateway/locations', body)
     let made
     try { made = await make() } catch (e) {
-      if (devices.length && /access to this feature/i.test(e.message)) {
-        throw new Problem('devices', `Cloudflare refused another device: “${e.message}” The ones you have still work.`, e.status)
-      }
+      // A home address can be refused for its own reasons, so that one is tried again below.
+      const noAccess = /access to this feature/i.test(e.message)
+      if (!left && places.length >= FREE_PLACES && (noAccess || (!ip && refused(e)))) throw new Problem('full', e.message, e.status)
+      if (noAccess) throw new Problem('plan', e.message, e.status)
       // Cloudflare may refuse a home address it can't verify. The router's own addresses work without it.
       if (!ip || e.status < 400 || e.status >= 500 || [401, 403, 429].includes(e.status)) throw e
       body = place({ location, kind })

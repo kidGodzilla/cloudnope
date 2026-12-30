@@ -35,6 +35,7 @@ git clone https://github.com/kidGodzilla/cloudnope && cd cloudnope && npm instal
 
 ## Good to know
 
+- **Cloudflare's Free plan has room for 3 addresses.** Each gets its own name and history. More devices can share one, or count your whole home as one.
 - **Tailscale on a Mac needs one extra command.** Setup gives it to you, and your Tailscale names keep working.
 - **It blocks whole domains.** Ads served from the same place as the content, like YouTube's, still get through.
 - **History runs a few minutes behind.** Cloudflare may sample very busy accounts.

@@ -312,11 +312,52 @@ function addDevice(kind = guess()) {
     btn('Add it', act(async () => {
       const same = S.devices.find(d => d.kind === kind && d.name === name.value.trim())
       if (same) { toast(`${same.name} is already added. Here are its steps.`); return showDevice(same.id) }
-      const d = await api('device/add', { kind, name: name.value, ip: ip ? ip.value : undefined, request })
-      await load()
-      showDevice(d.id)
+      const add = async () => {
+        const d = await api('device/add', { kind, name: name.value, ip: ip ? ip.value : undefined, request })
+        await load()
+        showDevice(d.id)
+      }
+      try { await add() } catch (e) {
+        if (e.code === 'full') share(kind)
+        else if (e.code === 'plan') pickPlan(add, kind)
+        else throw e
+      }
     }), 'main big'),
     btn(S.onboarded ? 'Back to dashboard' : 'Skip for now', finish, 'plain'))
+}
+
+// Cloudflare refuses a second device until the account has a Zero Trust plan. Free is enough.
+const planSteps = () => h('div', { class: 'card wide' }, h('ol', { class: 'how' },
+  h('li', {}, h('div', {}, link('Open Zero Trust settings', 'https://dash.cloudflare.com/?to=/:account/one/settings', 'btn main'))),
+  h('li', {}, 'Scroll to Cloudflare One plan and press Choose plan.'),
+  h('li', {}, 'Under Zero Trust Free, press Select plan. Check that the total is $0, then confirm. It may ask for a payment method.')))
+
+function pickPlan(add, kind) {
+  clearInterval(timer)
+  const again = act(async () => {
+    try { await add() } catch (e) {
+      if (e.code === 'full') return share(kind)
+      if (e.code !== 'plan') throw e
+      note.textContent = 'Cloudflare still says no. A new plan can take a few minutes.'
+    }
+  })
+  const note = h('p', { role: 'status', class: 'soft' }, S.devices.length ? 'The devices you have still work.' : '')
+  step('meh', h('h1', {}, 'Pick the Free plan first'), h('p', {}, 'Cloudflare won’t add this device until you do. It costs nothing.'), planSteps(), note,
+    btn('Try again', again, 'main big'), S.devices.length > 0 && btn('Share an address instead', () => share(kind), 'plain'), btn(S.onboarded ? 'Back to dashboard' : 'Skip for now', finish, 'plain'))
+}
+
+function firstPlan(next) {
+  step('happy', h('h1', {}, 'You’re in. Pick the Free plan.'), h('p', {}, 'Cloudflare needs this before it allows more than one device. It costs nothing.'), planSteps(),
+    btn('Done, carry on', act(async () => { await api('planned', {}); S.needsPlan = false; next() }), 'main big'), btn('Later', next, 'plain'))
+}
+
+// The Free plan has room for three addresses, but any number of devices can use one.
+function share(kind) {
+  clearInterval(timer)
+  step('happy', h('h1', {}, 'Share an address'), h('p', {}, S.devices.length ? 'Cloudflare’s Free plan has room for 3 addresses. This device can use one you already have. Blocking works the same, but history shows both under one name.' : 'Cloudflare’s Free plan has room for 3 addresses, and this account already uses them. Remove one in Zero Trust, under Resolvers & Proxies, then try again.'),
+    S.devices.length > 0 && h('div', { class: 'pick kinds' }, S.devices.filter(d => d.kind !== 'router' && kind !== 'router').map(d => btn(`Share with ${d.name}`, () => showDevice(d.id, kind)))),
+    kind === 'router' && S.devices.length > 0 && h('p', {}, 'A router needs its own address. Remove a device you don’t need, then add your home again.'),
+    btn('Back', () => addDevice(kind), 'plain'))
 }
 
 const copyable = (text, tag = 'b') => h('div', { class: 'copy' }, h(tag, {}, text), btn('Copy', async e => {
@@ -333,10 +374,11 @@ const tailscale = () => h('details', {}, h('summary', {}, 'Using Tailscale?'),
   h('p', {}, 'Tailscale answers lookups before CloudNope can. After installing the profile, paste this into Terminal. Ads get blocked, and your Tailscale names keep working.'), command(TAILSCALE_ON),
   h('p', { style: 'margin-top:12px' }, 'To undo it:'), command(TAILSCALE_OFF))
 
-function instructions(d) {
+function instructions(device, kind = device.kind) {
+  const d = { ...device, kind }
   const doh = `https://${d.host}/dns-query`, here = guess() === d.kind, li = (...k) => h('li', {}, ...k)
   const get = h('a', { class: 'btn main', href: `/profile?id=${encodeURIComponent(d.id)}` }, 'Download profile')
-  const scan = [li('Scan this with it, and sign in.', h('img', { class: 'qr', alt: 'QR code that opens this page', src: `/qr?id=${encodeURIComponent(d.id)}` })), li('Follow the steps it shows.')]
+  const scan = [li('Scan this with it, and sign in.', h('img', { class: 'qr', alt: 'QR code that opens this page', src: `/qr?id=${encodeURIComponent(d.id)}&kind=${d.kind}` })), li('Follow the steps it shows.')]
   const steps = h('ol', { class: 'how' }, {
     iphone: () => here ? [li('Tap this in Safari, then Allow. ', h('div', {}, get)), li('Open Settings and tap Profile Downloaded, near the top.'), li('Tap Install.')] : scan,
     mac: () => [li(h('div', {}, get)), li('Open the downloaded file.'), li('Open System Settings and search for Profiles. Double-click CloudNope, choose Install, then enter your Mac password.')],
@@ -352,15 +394,16 @@ function instructions(d) {
   return d.kind === 'mac' ? [steps, tailscale()] : steps
 }
 
-function showDevice(id) {
+function showDevice(id, kind) {
   clearInterval(timer)
   const d = S.devices.find(x => x.id === id)
   if (!d) { toast('That device no longer exists.'); return finish() }
-  const seen = h('p', { class: d.last_seen ? '' : 'soft wait', role: 'status' }, d.last_seen ? `We can see ${d.name}.` : `Listening for ${d.name}. The first lookups can take a few minutes to show up.`)
-  step(d.last_seen ? 'happy' : 'meh', h('h1', {}, `Set up ${d.name}`), h('div', { class: 'card wide' }, instructions(d)), seen,
+  const shared = kind && kind !== d.kind
+  const seen = shared ? h('p', { class: 'soft' }, `It uses the same address as ${d.name}, so history shows both as ${d.name}.`) : h('p', { class: d.last_seen ? '' : 'soft wait', role: 'status' }, d.last_seen ? `We can see ${d.name}.` : `Listening for ${d.name}. The first lookups can take a few minutes to show up.`)
+  step(d.last_seen || shared ? 'happy' : 'meh', h('h1', {}, shared ? `Set up your ${KINDS[kind]}`.replace('your One', 'your') : `Set up ${d.name}`), h('div', { class: 'card wide' }, instructions(d, kind)), seen,
     h('div', { class: 'row', style: 'justify-content:center' }, btn('Test this device', act(testHere), 'main big'), btn(S.onboarded ? 'Done' : 'Go to my dashboard', finish, 'big')),
     btn('Add another device', () => addDevice(), 'plain'))
-  if (d.last_seen) return
+  if (d.last_seen || shared) return
   timer = setInterval(async () => {
     if (document.hidden) return
     try { await api('refresh', {}); await load() } catch { return }
@@ -620,11 +663,14 @@ function settings() {
     })))
 }
 
+let planLater = false
 async function start() {
   if (!BOOT.locked) return welcome()
   try { await load() } catch (e) { return step('meh', h('h1', {}, 'That didn’t load'), h('p', {}, e.message), btn('Try again', () => location.reload(), 'main big')) }
   const id = new URLSearchParams(location.hash.slice(1)).get('device')
-  if (id && S.devices.some(d => d.id === id)) return showDevice(id)
+  const kind = new URLSearchParams(location.hash.slice(1)).get('kind')
+  if (id && S.devices.some(d => d.id === id)) return showDevice(id, KINDS[kind] ? kind : undefined)
+  if (S.needsPlan && !S.onboarded && !planLater) return firstPlan(() => { planLater = true; start() })
   if (!S.choice) return S.earlier ? meetEarlier() : chooseList()
   if (location.pathname === '/setup') return addDevice()
   if (!S.onboarded && S.lists.done < S.lists.total) return fillLists()

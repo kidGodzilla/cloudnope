@@ -1,6 +1,6 @@
 {
   "name": "cloudnope",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Ad blocking that runs in your own Cloudflare account",
   "private": true,
   "type": "module",

@@ -21,6 +21,8 @@ async function team(env) {
     // Cloudflare picks a team name when we don't send one.
     try {
       org = await cf(env, 'POST', 'access/organizations', { name: 'CloudNope' })
+      // This skips the screen where people pick a plan, and without one Cloudflare allows a single device.
+      await set(env, 'needsPlan', true)
     } catch (e) {
       throw e.code === 'token' ? e : new Problem('zerotrust', e.message)
     }

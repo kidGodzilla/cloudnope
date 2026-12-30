@@ -74,6 +74,10 @@ test('switches Zero Trust on by itself when Cloudflare allows it', async () => {
   m.db.noZeroTrust = true
   assert.equal((await m.post('lock', {}, false)).ok, true)
   assert.equal(m.db.apps.length, 1)
+  // That skips Cloudflare's own plan screen, so setup has to ask.
+  assert.equal((await m.state()).needsPlan, true)
+  await m.post('planned')
+  assert.equal((await m.state()).needsPlan, false)
 })
 
 test('loads the lists in pieces within the Free limits, and only updates what changed', async () => {
@@ -325,7 +329,7 @@ test('explains a refused second device and leaves the first one blocking', async
   m.db.locationLimit = 2
   const first = await m.post('device/add', { name: 'Mac', kind: 'mac' })
   const before = m.rule('ads and trackers').traffic
-  assert.match((await m.post('device/add', { name: 'Phone', kind: 'iphone' })).error, /refused another device.*still work/)
+  assert.equal((await m.post('device/add', { name: 'Phone', kind: 'iphone' })).code, 'plan')
   const s = await m.state()
   assert.deepEqual(s.devices.map(d => d.id), [first.id])
   assert.ok(s.devices[0].created)
@@ -505,4 +509,17 @@ test('history keeps the name of the rule that blocked a dangerous site', async (
   await m.cron(5)
   const [row] = await (await m.get('/api/log?show=blocked')).json()
   assert.deepEqual([row.domain, row.blocked, row.policy], ['phishing.testcategory.com', 1, 'CloudNope: dangerous sites'])
+})
+
+test('adds the device once a plan is picked, and says when all three addresses are used', async () => {
+  const m = await ready()
+  m.db.locationLimit = 1
+  const phone = { name: 'Phone', kind: 'iphone', request: 'r1' }
+  assert.equal((await m.post('device/add', phone)).code, 'plan')
+  m.db.locationLimit = 3
+  assert.ok((await m.post('device/add', phone)).id)
+  assert.ok((await m.post('device/add', { name: 'Mac', kind: 'mac' })).id)
+  assert.equal((await m.post('device/add', { name: 'TV', kind: 'android' })).code, 'full')
+  assert.equal((await m.post('device/add', { name: 'Home', kind: 'router', ip: '203.0.113.7' })).code, 'full')
+  assert.equal((await m.state()).devices.length, 2)
 })

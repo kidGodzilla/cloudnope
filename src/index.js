@@ -7,7 +7,7 @@ import {
 } from './blocking.js'
 import { Problem } from './cloudflare.js'
 import { ingest, prune, readLog, summary } from './history.js'
-import { get, getAll, set } from './store.js'
+import { get, getAll, set, unset } from './store.js'
 import { updateLinks } from './update.js'
 import { version } from '../package.json'
 
@@ -110,7 +110,7 @@ async function state(env, request) {
     choice: settings.choice ?? null, choices: CHOICES, onboarded: !!settings.onboarded, celebrated: !!settings.celebrated,
     paused: settings.paused > Date.now() ? settings.paused : 0, ingestedAt: settings.ingestedAt ?? null,
     lists: { done, total: chunks.length, count: settings.manifest?.count ?? 0, full: !!settings.full, updated: settings.manifest?.updated ?? null },
-    danger: dangerState(settings),
+    danger: dangerState(settings), needsPlan: !!settings.needsPlan,
     problems: Object.values(settings.problems ?? {}), devices, custom, stats, ip: visitorIp(request), earlier,
     version, latest: settings.latest && newer(settings.latest, version) ? settings.latest : null, update: updateLinks(env),
   }
@@ -124,6 +124,7 @@ const actions = {
   sync: env => syncLists(env),
   takeover: env => takeOver(env),
   onboarded: env => set(env, 'onboarded', true),
+  planned: env => unset(env, 'needsPlan'),
   celebrated: env => set(env, 'celebrated', true),
   'device/add': async (env, body) => {
     const name = String(body.name ?? '').replace(/[^\p{L}\p{N} '’()._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40)
@@ -204,7 +205,8 @@ async function handle(request, env) {
     case '/qr': {
       const device = await findDevice(env, url.searchParams.get('id'))
       const qr = qrcode(0, 'M')
-      qr.addData(`${url.origin}/setup#device=${device.id}`)
+      const kind = url.searchParams.get('kind')
+      qr.addData(`${url.origin}/setup#device=${device.id}${KINDS.includes(kind) && kind !== device.kind ? `&kind=${kind}` : ''}`)
       qr.make()
       return new Response(qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true }), { headers: { ...SAFE, 'Content-Type': 'image/svg+xml' } })
     }

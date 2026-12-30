@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Can Gateway + GraphQL power a per-device query log on this account?
-// Creates two DNS locations, one list and one rule, all named gatehole-probe-*, then deletes them.
+// Creates two DNS locations, one list and one rule, all named cloudnope-probe-*, then deletes them.
 import { writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { createInterface } from 'node:readline/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const API = 'https://api.cloudflare.com/client/v4'
-const PREFIX = 'gatehole-probe-'
+const PREFIX = 'cloudnope-probe-'
 const DOMAIN = 'example.com'
 const DATASET = 'gatewayResolverQueriesAdaptiveGroups'
 const args = new Set(process.argv.slice(2))
@@ -17,7 +17,7 @@ let token, account, stopping = false, cleaning
 
 const TOKEN_LINK = 'https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=' +
   encodeURIComponent(JSON.stringify([{ key: 'teams', type: 'edit' }, { key: 'account_analytics', type: 'read' }])) +
-  '&name=gatehole-probe'
+  '&name=cloudnope-probe'
 
 const echo = on => { if (process.stdin.isTTY) execSync(`stty ${on ? '' : '-'}echo`, { stdio: ['inherit', 'ignore', 'ignore'] }) }
 
@@ -73,7 +73,7 @@ function cleanup() {
       }
     }
     if (failed.length) throw new Error(failed.join('\n'))
-    console.log('Cleaned up: no gatehole-probe-* items left.')
+    console.log('Cleaned up: no cloudnope-probe-* items left.')
   })()
 }
 

@@ -12,6 +12,8 @@ const LISTS = {
     pieces: 96, credit: 'OISD Small, https://oisd.nl, and HaGeZi Fake and Native Tracker, https://github.com/hagezi/dns-blocklists (GPL-3.0)',
   },
 }
+// The dashboard's "Test this device" loads from here, so every list must block it.
+const TEST = 'googlesyndication.com'
 const OUT = 'lists-out', MAX = 1000
 const sha = s => createHash('sha256').update(s).digest('hex')
 
@@ -22,7 +24,7 @@ for (const [name, { urls, pieces, credit }] of Object.entries(LISTS)) {
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
     return res.text()
   }))
-  const domains = [...new Set(texts.join('\n').split('\n').map(l => l.trim().toLowerCase()))]
+  const domains = [...new Set([TEST, ...texts.join('\n').split('\n').map(l => l.trim().toLowerCase())])]
     .filter(d => /^(?=.{4,253}$)([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(d)).sort()
   // A broken download must never wipe out everyone's blocking.
   if (domains.length < 20000) throw new Error(`${name}: only ${domains.length} domains`)

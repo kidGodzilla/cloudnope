@@ -25,7 +25,7 @@ function html(boot) {
   return new Response(page.replaceAll('%NONCE%', nonce).replace('"%BOOT%"', () => data), {
     headers: {
       ...SAFE, 'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://ad.doubleclick.net; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://pagead2.googlesyndication.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
     },
   })
 }

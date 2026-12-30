@@ -329,3 +329,12 @@ test('explains a refused second device and leaves the first one blocking', async
   assert.ok(s.devices[0].created)
   assert.equal(m.rule('ads and trackers').traffic, before)
 })
+
+test('tests the device with an ad domain that every list blocks', async () => {
+  const m = await ready()
+  const page = await m.get('/')
+  const host = /fetch\(`https:\/\/([^/]+)\/favicon/.exec(await page.text())[1]
+  const blocked = /const TEST = '([^']+)'/.exec(readFileSync('scripts/build-lists.mjs', 'utf8'))[1]
+  assert.ok(host === blocked || host.endsWith(`.${blocked}`))
+  assert.ok(page.headers.get('Content-Security-Policy').includes(`https://${host}`))
+})

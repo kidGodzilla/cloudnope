@@ -362,10 +362,10 @@ function showDevice(id) {
 async function testHere() {
   let blocked = false
   try {
-    await fetch(`https://ad.doubleclick.net/favicon.ico?${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) })
+    await fetch(`https://pagead2.googlesyndication.com/favicon.ico?${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) })
   } catch { blocked = navigator.onLine }
   if (blocked) return nope('An ad server just tried to load here and got nothing.')
-  toast('The ad got through. If you just finished, wait a minute and test again.')
+  toast('The ad got through. Just set this up? Wait a minute and test again. Using a VPN or Tailscale? Its DNS may be going first, so turn that off and test again.')
 }
 
 function nope(text) {

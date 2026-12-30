@@ -1,6 +1,7 @@
 // Installs or updates CloudNope from a terminal, without connecting GitHub to Cloudflare. Safe to run again.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { nextStep, ship } from './ship.mjs'
 
 const NAME = 'cloudnope', CONFIG = 'wrangler.local.jsonc'
 const TOKEN = JSON.parse(readFileSync('package.json', 'utf8')).cloudflare.bindings.CLOUDNOPE_TOKEN.description.match(/\((https:[^)]+)\)/)[1]
@@ -22,7 +23,7 @@ writeFileSync(CONFIG, readFileSync('wrangler.jsonc', 'utf8').replace('00000000-0
 
 const config = ['--config', CONFIG]
 run(['d1', 'migrations', 'apply', 'DB', '--remote', ...config], { env: { ...process.env, CI: 'true' } })
-run(['deploy', ...config])
+const url = ship(config)
 
 // Wrangler asks for these itself and hides what you type.
 const have = read(['secret', 'list', '--format', 'json', ...config]).map(s => s.name)
@@ -34,4 +35,4 @@ if (!have.includes('CLOUDNOPE_TOKEN')) {
   console.log(`\nCreate your token here. The permissions are filled in. Then paste it below.\n${TOKEN}\n`)
   run(['secret', 'put', 'CLOUDNOPE_TOKEN', ...config])
 }
-console.log('\nDone. Open the workers.dev address shown above.')
+nextStep(url)

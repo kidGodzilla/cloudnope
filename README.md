@@ -10,7 +10,7 @@
 
 1. **[Create your token](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22teams%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_analytics%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&name=CloudNope).** The permissions are filled in. Copy the token.
 2. **Click Deploy to Cloudflare** above. Paste the token and your email.
-3. **Open your new address.** It locks itself to your email, loads a blocklist and walks you through your first device.
+3. **Open your dashboard.** When the build finishes, its link is at the end of the log. It locks itself to your email, loads a blocklist and walks you through your first device.
 
 Setting up another device later? Open `/setup` at your address on that device.
 

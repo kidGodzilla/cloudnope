@@ -123,14 +123,66 @@ export const syncLists = env => withLock(env, async () => {
   return { done, total: chunks.length, domains: Math.round(count * done / chunks.length), count, finished, full: hitLimit || limit !== Infinity }
 })
 
+// Cloudflare's own threat categories: botnets, cryptomining, malware, phishing and scams.
+// https://developers.cloudflare.com/cloudflare-one/traffic-controls/domain-categories/#category-and-subcategory-ids
+// Changing these reaches existing installs by itself.
+const DANGER = '80 83 117 131 191'
+const DANGER_RULE = `${PREFIX}: dangerous sites`
+
+// True when Cloudflare says no, rather than being busy or not accepting the token.
+const refused = e => /access to this feature/i.test(e.message)
+  || (e.status >= 400 && e.status < 500 && ![401, 404, 408, 409, 425, 429].includes(e.status) && !/authentic|authoriz/i.test(e.message))
+
+export function dangerState({ danger, dangerDone, dangerRefused }) {
+  const no = danger !== false && dangerRefused?.for === DANGER ? dangerRefused.message : null
+  return { on: danger !== false && !no, refused: no, waiting: dangerDone !== DANGER }
+}
+
+// True after an update, or when Cloudflare was too busy to answer last time.
+export const dangerDue = async env => await get(env, 'dangerDone') !== DANGER && !!await get(env, 'choice')
+
+export async function setDanger(env, on) {
+  const [before, no] = [await get(env, 'danger'), await get(env, 'dangerRefused')]
+  await set(env, 'danger', on)
+  await unset(env, 'dangerRefused')
+  try { await applyRules(env) } catch (e) {
+    await set(env, 'danger', before ?? true)
+    if (no) await set(env, 'dangerRefused', no)
+    throw e
+  }
+}
+
+// Not every account may have this, so a failure here never stops the other rules.
+async function applyDanger(env, existing, body) {
+  const [old, ...extra] = existing.filter(r => r.name === DANGER_RULE)
+  const drop = r => cf(env, 'DELETE', `gateway/rules/${r.id}`).catch(e => { if (e.status !== 404) throw e })
+  try {
+    for (const r of extra) await drop(r)
+    if (body.traffic) {
+      try {
+        if (old) await cf(env, 'PUT', `gateway/rules/${old.id}`, body)
+        else await cf(env, 'POST', 'gateway/rules', body)
+      } catch (e) {
+        if (!refused(e)) throw e
+        await set(env, 'dangerRefused', { for: DANGER, message: e.message })
+        if (old) await drop(old)
+      }
+    } else if (old) await drop(old)
+    await set(env, 'dangerDone', DANGER)
+  } catch {
+    // The timer tries again.
+    await unset(env, 'dangerDone')
+  }
+}
+
 const quoted = list => list.map(x => JSON.stringify(x)).join(' ')
 
 // Every rule names CloudNope's own locations, so anything else on this Gateway account is left alone.
 export async function applyRules(env) {
-  const [devices, custom, slots, paused, saved] = await Promise.all([
+  const [devices, custom, slots, paused, saved, danger, no] = await Promise.all([
     env.DB.prepare('SELECT id FROM devices').all().then(r => r.results.map(d => d.id)),
     env.DB.prepare('SELECT * FROM custom').all().then(r => r.results),
-    readSlots(env), get(env, 'paused'), get(env, 'manifest'),
+    readSlots(env), get(env, 'paused'), get(env, 'manifest'), get(env, 'danger'), get(env, 'dangerRefused'),
   ])
   const at = ids => `dns.location in {${quoted(ids)}}`
   const own = action => {
@@ -147,7 +199,7 @@ export async function applyRules(env) {
   const want = [
     { name: `${PREFIX}: always allow`, action: 'allow', precedence: 9101, enabled: true, traffic: devices.length && own('allow') },
     { name: `${PREFIX}: always block`, action: 'block', precedence: 9102, enabled: blocking, traffic: devices.length && own('block') },
-    { name: `${PREFIX}: ads and trackers`, action: 'block', precedence: 9103, enabled: blocking, traffic: devices.length && lists.length && `${at(devices)} and (${lists.join(' or ')})` },
+    { name: `${PREFIX}: ads and trackers`, action: 'block', precedence: 9104, enabled: blocking, traffic: devices.length && lists.length && `${at(devices)} and (${lists.join(' or ')})` },
   ]
   const existing = await ourRules(env), description = signature(await installId(env))
   for (const { traffic, ...rule } of want) {
@@ -157,6 +209,13 @@ export async function applyRules(env) {
     else if (old) await cf(env, 'PUT', `gateway/rules/${old.id}`, body)
     else await cf(env, 'POST', 'gateway/rules', body)
   }
+  // Last, because older versions kept the ads rule at 9103.
+  await applyDanger(env, existing, {
+    name: DANGER_RULE, action: 'block', precedence: 9103, enabled: blocking, filters: ['dns'], description,
+    traffic: devices.length && danger !== false && no?.for !== DANGER && `${at(devices)} and any(dns.security_category[*] in {${DANGER}})`,
+    // Otherwise a match on where the domain points could beat "always allow".
+    rule_settings: { ignore_cname_category_matches: true },
+  })
 }
 
 export async function pause(env, minutes) {
@@ -262,7 +321,9 @@ export async function takeOver(env) {
   }
   const description = signature(await installId(env))
   for (const { id, name, action, precedence, enabled, filters, traffic } of (rules ?? []).filter(r => r.name?.startsWith(`${PREFIX}: `))) {
-    await cf(env, 'PUT', `gateway/rules/${id}`, { name, action, precedence, enabled, filters, traffic, description })
+    // applyRules makes this one again, if Cloudflare allows it.
+    if (name === DANGER_RULE) await cf(env, 'DELETE', `gateway/rules/${id}`)
+    else await cf(env, 'PUT', `gateway/rules/${id}`, { name, action, precedence, enabled, filters, traffic, description })
   }
   await applyRules(env)
 }

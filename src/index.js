@@ -3,7 +3,7 @@ import page from './ui/app.html'
 import icon from './ui/icon.svg'
 import { lock, lockState, owners, signedIn } from './access.js'
 import {
-  addDevice, applyRules, CHOICES, findEarlier, moveHome, pause, removeDevice, resumeIfDue, syncLists, takeOver, uninstall,
+  addDevice, applyRules, CHOICES, dangerDue, dangerState, findEarlier, moveHome, pause, removeDevice, resumeIfDue, setDanger, syncLists, takeOver, uninstall,
 } from './blocking.js'
 import { Problem } from './cloudflare.js'
 import { ingest, prune, readLog, summary } from './history.js'
@@ -105,6 +105,7 @@ async function state(env, request) {
     choice: settings.choice ?? null, choices: CHOICES, onboarded: !!settings.onboarded, celebrated: !!settings.celebrated,
     paused: settings.paused > Date.now() ? settings.paused : 0, ingestedAt: settings.ingestedAt ?? null,
     lists: { done, total: chunks.length, count: settings.manifest?.count ?? 0, full: !!settings.full, updated: settings.manifest?.updated ?? null },
+    danger: dangerState(settings),
     problems: Object.values(settings.problems ?? {}), devices, custom, stats, ip: visitorIp(request), earlier,
     version, latest: settings.latest && newer(settings.latest, version) ? settings.latest : null, update: updateLinks(env),
   }
@@ -144,6 +145,7 @@ const actions = {
     return { domain }
   },
   pause: (env, body) => pause(env, Math.min(Math.max(Number(body.minutes) || 0, 0), 1440)),
+  danger: (env, body) => setDanger(env, body.on === true),
   refresh: async env => {
     if (Date.now() - (await get(env, 'refreshedAt') ?? 0) < 15000) return
     await set(env, 'refreshedAt', Date.now())
@@ -220,6 +222,7 @@ export default {
     if (minute % 1440 === 182) await run(env, 'cleanup', () => prune(env))
     else if (minute % 1440 === 184) await checkVersion(env).catch(() => {})
     else if (minute % 5 === 0) await run(env, 'logs', () => ingest(env))
+    else if (minute % 2 && await dangerDue(env)) await run(env, 'lists', () => applyRules(env))
     else await run(env, 'lists', () => syncLists(env))
   },
 }

@@ -27,6 +27,7 @@ git clone https://github.com/kidGodzilla/cloudnope && cd cloudnope && npm instal
 ## What you get
 
 - Blocking on iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router
+- Known phishing, malware and scam sites blocked too, from Cloudflare's own list. Turn it off in Settings
 - What every device looked up, and what got a nope
 - One-tap allow or block, for everything or one device
 - Pause for a few minutes. It wakes up by itself

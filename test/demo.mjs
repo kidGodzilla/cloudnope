@@ -25,6 +25,7 @@ createServer(async (req, res) => {
   res.end(Buffer.from(await r.arrayBuffer()))
   if (req.url === '/api/device/add' && r.ok) {
     m.addTraffic(m.db.locations.at(-1).name, 1430, m.db.locations.length)
+    m.db.traffic.push({ count: 1, dimensions: { queryName: 'phishing.testcategory.com', locationName: m.db.locations.at(-1).name, resolverDecision: 3, policyName: 'CloudNope: dangerous sites', datetimeMinute: new Date(Math.floor(Date.now() / 60000 - 2) * 60000).toISOString().replace('.000', '') } })
     await m.d1.prepare('UPDATE devices SET created = ?').bind(Date.now() - 86400000).run()
   }
 }).listen(port, '127.0.0.1', () => console.log(`Demo: http://localhost:${port}`))

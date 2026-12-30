@@ -107,6 +107,11 @@ dialog::backdrop{background:#0b1430a8}
 summary{cursor:pointer;font-weight:800;min-height:44px;display:list-item;padding-top:9px}
 dialog[open]{animation:rise .3s}
 
+.switch{gap:10px;padding:5px 14px 5px 7px;flex:none}
+.switch i{width:46px;height:28px;border-radius:10px;padding:4px;background:var(--line);display:flex}
+.switch i::before{content:"";width:20px;border-radius:7px;background:var(--ink);transition:translate .15s}
+.switch[aria-checked=true] i{background:var(--ink)}.switch[aria-checked=true] i::before{background:var(--paper);translate:18px}
+
 /* The first NOPE */
 .boom{position:fixed;inset:0;z-index:9;background:light-dark(#e02d1b,#c5230f);color:#fff;display:grid;place-content:center;justify-items:center;text-align:center;gap:24px;padding:20px;overflow:hidden;animation:flash .25s}
 .boom strong{font-size:clamp(96px,24vw,270px);line-height:.85;font-weight:950;letter-spacing:-.05em;border:clamp(8px,1.6vw,20px) solid;border-radius:.16em;padding:.08em .14em .1em;animation:slam .5s cubic-bezier(.2,1.6,.4,1) both;transform:rotate(-7deg)}
@@ -410,19 +415,20 @@ function chart() {
   h('div', { class: 'axis' }, h('span', {}, clock(hours[0].hour * 3600000)), h('span', {}, clock(hours[12].hour * 3600000)), h('span', {}, 'Now'))]
 }
 
-const setRule = (domain, action, device) => act(async () => {
+const setRule = (domain, action, device) => async () => {
   await api('custom', { domain, action, device })
   await load()
   toast(action === 'allow' ? `${domain} is allowed. It can take a minute.` : action === 'block' ? `${domain} gets a nope.` : `${domain} is back to normal.`)
   refresh()
-})
+}
 
 function logRow(r) {
   const device = S.devices.find(d => d.id === r.device), rule = S.custom.find(c => c.domain === r.domain && !c.device)
-  const flip = r.blocked ? 'allow' : 'block'
+  const change = setRule(r.domain, r.blocked ? 'allow' : 'block'), danger = r.blocked && r.policy === 'CloudNope: dangerous sites'
   return h('li', {}, r.blocked ? h('span', { class: 'tag' }, 'NOPE') : h('span', { class: 'ok' }, 'Allowed'),
-    h('div', { class: 'name' }, r.domain, h('small', {}, `${device?.name ?? 'Removed device'}, ${when(r.minute * 60000)}${r.count > 1 ? `, ${n(r.count)} times` : ''}`)),
-    rule ? h('small', { class: 'soft' }, rule.action === 'allow' ? 'Always allowed' : 'Always blocked') : btn(r.blocked ? 'Allow' : 'Block', setRule(r.domain, flip), 'small', { 'aria-label': `${r.blocked ? 'Allow' : 'Block'} ${r.domain}` }))
+    h('div', { class: 'name' }, r.domain, h('small', {}, `${danger ? 'Blocked as dangerous, ' : ''}${device?.name ?? 'Removed device'}, ${when(r.minute * 60000)}${r.count > 1 ? `, ${n(r.count)} times` : ''}`)),
+    rule ? h('small', { class: 'soft' }, rule.action === 'allow' ? 'Always allowed' : 'Always blocked') : danger ? twice('Allow', 'Sure?', change, 'small', r.domain)
+      : btn(r.blocked ? 'Allow' : 'Block', act(change), 'small', { 'aria-label': `${r.blocked ? 'Allow' : 'Block'} ${r.domain}` }))
 }
 
 let asked = 0
@@ -502,15 +508,17 @@ function sheet(title, ...kids) {
   return d
 }
 
-// Needs a second tap, so nothing is removed by accident.
-const twice = (text, sure, work) => {
+// Needs a second tap, so nothing is removed or let through by accident.
+const twice = (text, sure, work, cls, about) => {
   let armed = false
+  const say = t => { b.textContent = t; if (about) b.setAttribute('aria-label', `${t} ${about}`) }
   const b = btn(text, e => {
     if (armed) return act(work)(e)
     armed = true
-    b.textContent = sure
-    setTimeout(() => { if (!b.disabled) { armed = false; b.textContent = text } }, 5000)
-  })
+    say(sure)
+    setTimeout(() => { if (!b.disabled) { armed = false; say(text) } }, 5000)
+  }, cls)
+  say(text)
   return b
 }
 
@@ -553,6 +561,27 @@ function deviceSheet(d) {
     h('div', {}, twice('Remove device', 'Yes, it’s turned off there', async () => { await api('device/remove', { id: d.id }); view.device = ''; await load(); s.close(); refresh() })))
 }
 
+function dangerSwitch() {
+  const word = h('span', { 'aria-hidden': 'true' }), note = h('p', { role: 'status' })
+  const flip = act(async () => { await api('danger', { on: !S.danger.on }); await load(); show() })
+  const b = btn([h('i'), word], async e => {
+    await flip(e)
+    // Disabling it while it worked dropped the keyboard focus.
+    if (document.activeElement?.matches('body,dialog')) b.focus()
+  }, 'small switch push', { role: 'switch', 'aria-labelledby': 'danger', 'aria-describedby': 'danger-about' })
+  const show = () => {
+    const { on, refused, waiting } = S.danger
+    b.setAttribute('aria-checked', String(on))
+    word.textContent = on ? 'On' : 'Off'
+    note.replaceChildren(...refused ? withLinks(`Not available. Cloudflare refused it: “${refused}” Everything else still works. Switch it on to try again.`)
+      : waiting && S.devices.length ? ['Still waiting for Cloudflare. It keeps trying by itself.'] : [])
+    note.hidden = !note.textContent
+  }
+  show()
+  return [h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('h3', { id: 'danger' }, 'Block dangerous sites'), b),
+    h('p', { class: 'soft', id: 'danger-about' }, 'Known phishing, malware, scams and similar. Kept up to date by Cloudflare.'), note]
+}
+
 function settings() {
   const domain = h('input', { id: 'rule', placeholder: 'example.com', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false' })
   const who = h('select', { id: 'who' }, h('option', { value: '' }, 'Every device'), S.devices.map(d => h('option', { value: d.id }, d.name)))
@@ -563,6 +592,7 @@ function settings() {
       try { await api('choice', { choice: key }); await load(); s.close(); fillLists() } catch (e) { toast(e.message) }
     }),
     S.lists.updated && h('small', { class: 'soft' }, `${n(S.lists.count)} domains, updated ${ago(Date.parse(S.lists.updated))}.`),
+    dangerSwitch(),
     h('h3', {}, 'Your own rules'), h('label', {}, 'Domain', domain), h('label', {}, 'For', who),
     h('div', { class: 'row' }, btn('Always block', save('block')), btn('Always allow', save('allow'))),
     S.custom.length > 0 && h('ul', { class: 'list', style: 'margin:0' }, S.custom.map(c => h('li', {}, h('div', { class: 'name' }, c.domain, h('small', {}, `${c.action === 'allow' ? 'Always allowed' : 'Always blocked'}${c.device ? ` on ${S.devices.find(d => d.id === c.device)?.name}` : ''}`)),

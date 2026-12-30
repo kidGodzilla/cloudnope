@@ -219,7 +219,8 @@ test('a reinstall takes over the old devices without a gap, and the old one stan
   await fresh.post('lock', {}, false)
   assert.deepEqual((await fresh.state()).earlier, { devices: ['Phone'] })
   await fresh.post('takeover')
-  assert.equal(old.db.rules.length, 1)
+  assert.equal(old.db.rules.length, 2)
+  assert.ok(fresh.rule('dangerous sites'))
   assert.equal(fresh.rule('ads and trackers').traffic.match(/\$/g).length, 24)
   await fresh.post('choice', { choice: 'balanced' })
   await fresh.fill()
@@ -337,4 +338,170 @@ test('tests the device with an ad domain that every list blocks', async () => {
   const blocked = /const TEST = '([^']+)'/.exec(readFileSync('scripts/build-lists.mjs', 'utf8'))[1]
   assert.ok(host === blocked || host.endsWith(`.${blocked}`))
   assert.ok(page.headers.get('Content-Security-Policy').includes(`https://${host}`))
+})
+
+const NO = [403, 'This account does not have access to this feature.']
+const tries = m => m.db.calls.filter(c => /^(POST|PUT) .*gateway\/rules/.test(c)).length
+
+test('blocks dangerous sites from the first device, even before a blocklist loads', async () => {
+  const m = await boot()
+  await m.post('lock', {}, false)
+  assert.equal(m.db.rules.length, 0)
+  const d = await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  assert.equal(m.db.rules.length, 1)
+  const { id, description, ...rule } = m.rule('dangerous sites')
+  assert.match(description, /^Managed by CloudNope \(/)
+  assert.deepEqual(rule, {
+    name: 'CloudNope: dangerous sites', action: 'block', precedence: 9103, enabled: true, filters: ['dns'],
+    traffic: `dns.location in {"${d.id}"} and any(dns.security_category[*] in {80 83 117 131 191})`,
+    rule_settings: { ignore_cname_category_matches: true },
+  })
+  assert.deepEqual((await m.state()).danger, { on: true, refused: null, waiting: false })
+  await m.post('device/remove', { id: d.id })
+  assert.equal(m.db.rules.length, 0)
+})
+
+test('an update brings the dangerous sites rule to an existing install, once', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  // As older versions left it.
+  m.db.rules = m.db.rules.filter(r => r.name !== 'CloudNope: dangerous sites')
+  m.rule('ads and trackers').precedence = 9103
+  await m.d1.prepare("DELETE FROM settings WHERE key LIKE 'danger%'").run()
+  m.db.calls.length = 0
+  await m.cron(1)
+  assert.ok(m.rule('dangerous sites').enabled)
+  assert.ok(m.db.calls.length < 50)
+  assert.ok(m.rule('dangerous sites').precedence < m.rule('ads and trackers').precedence)
+  const before = tries(m)
+  for (let i = 2; i < 12; i++) await m.cron(i)
+  assert.equal(tries(m), before)
+  assert.deepEqual((await m.state()).problems, [])
+})
+
+test('dangerous sites can be switched off and on, and the choice sticks', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  await m.post('danger', { on: false })
+  assert.equal(m.rule('dangerous sites'), undefined)
+  assert.ok(m.rule('ads and trackers').enabled)
+  assert.equal((await m.state()).danger.on, false)
+  for (let i = 1; i < 6; i++) await m.cron(i)
+  await m.post('device/add', { name: 'Phone', kind: 'iphone' })
+  assert.equal(m.rule('dangerous sites'), undefined)
+  await m.post('danger', { on: true })
+  assert.equal(m.rule('dangerous sites').enabled, true)
+  m.db.fail = 'PUT gateway/rules'
+  assert.ok((await m.post('danger', { on: false })).error)
+  assert.equal((await m.state()).danger.on, true)
+})
+
+test('always allow beats dangerous sites, and pausing covers both', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  await m.post('custom', { domain: 'example.com', action: 'allow' })
+  assert.ok(m.rule('always allow').precedence < m.rule('dangerous sites').precedence)
+  await m.post('pause', { minutes: 5 })
+  assert.deepEqual(m.db.rules.map(r => [r.name, r.enabled]).sort(), [
+    ['CloudNope: ads and trackers', false], ['CloudNope: always allow', true], ['CloudNope: dangerous sites', false]])
+  await m.d1.prepare("UPDATE settings SET value = '5' WHERE key = 'paused'").run()
+  await m.cron(2)
+  assert.ok(m.db.rules.every(r => r.enabled))
+})
+
+test('when Cloudflare refuses the dangerous sites rule, everything else works and it stops asking', async () => {
+  const m = await boot()
+  m.db.danger = NO
+  await m.post('lock', {}, false)
+  await m.post('choice', { choice: 'balanced' })
+  const d = await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  assert.ok(d.id && !d.error)
+  await m.fill()
+  assert.equal(m.rule('ads and trackers').enabled, true)
+  assert.ok(!(await m.post('custom', { domain: 'example.com', action: 'block' })).error)
+  assert.ok(m.rule('always block'))
+  for (const minutes of [5, 0]) {
+    assert.ok(!(await m.post('pause', { minutes })).error)
+    assert.equal(m.rule('ads and trackers').enabled, !minutes)
+  }
+  assert.ok((await m.post('device/add', { name: 'Phone', kind: 'iphone' })).id)
+  const s = await m.state()
+  assert.deepEqual(s.danger, { on: false, refused: NO[1], waiting: false })
+  assert.deepEqual(s.problems, [])
+  // Changing something else doesn't ask again either.
+  m.db.danger = null
+  m.db.calls.length = 0
+  for (let i = 1; i < 12; i++) await m.cron(i)
+  assert.equal(tries(m), 0)
+  await m.post('custom', { domain: 'example.org', action: 'block' })
+  assert.equal(m.rule('dangerous sites'), undefined)
+  m.db.danger = NO
+  await m.post('danger', { on: true })
+  assert.equal((await m.state()).danger.refused, NO[1])
+  m.db.danger = null
+  await m.post('danger', { on: true })
+  assert.ok(m.rule('dangerous sites'))
+  assert.deepEqual((await m.state()).danger, { on: true, refused: null, waiting: false })
+})
+
+test('a rule that is refused later is removed, so a pause is never half done', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  m.db.danger = NO
+  assert.ok(!(await m.post('pause', { minutes: 5 })).error)
+  assert.deepEqual(m.db.rules.map(r => r.enabled), [false])
+  assert.equal((await m.state()).danger.refused, NO[1])
+})
+
+for (const [what, trouble] of [['a busy', [429, 'Rate limited']], ['a broken', [503, 'Unavailable']], ['a silent', 'drop'], ['a token-refusing', [403, 'Authentication error']]]) {
+  test(`dangerous sites recovers from ${what} Cloudflare`, async () => {
+    const m = await ready()
+    m.db.danger = trouble
+    assert.ok((await m.post('device/add', { name: 'Mac', kind: 'mac' })).id)
+    assert.ok(m.rule('ads and trackers'))
+    assert.deepEqual((await m.state()).danger, { on: true, refused: null, waiting: true })
+    await m.cron(1)
+    assert.equal(m.rule('dangerous sites'), undefined)
+    // The lists still get their turn.
+    m.db.lists.pop()
+    await m.d1.prepare('DELETE FROM slots WHERE slot = 23').run()
+    await m.cron(2)
+    assert.equal(m.db.lists.length, 24)
+    m.db.danger = null
+    await m.cron(3)
+    assert.ok(m.rule('dangerous sites'))
+    assert.equal((await m.state()).danger.waiting, false)
+  })
+}
+
+test('taking over works when Cloudflare no longer allows the dangerous sites rule', async () => {
+  const old = await ready()
+  await old.post('device/add', { name: 'Phone', kind: 'iphone' })
+  const fresh = await boot({ account: old.db, host: 'https://nope-3.sam.workers.dev' })
+  await fresh.post('lock', {}, false)
+  old.db.danger = NO
+  assert.ok(!(await fresh.post('takeover')).error)
+  assert.deepEqual(old.db.rules.map(r => r.name), ['CloudNope: ads and trackers'])
+  assert.equal((await fresh.state()).danger.refused, NO[1])
+})
+
+test('uninstall removes the dangerous sites rule and forgets the setting', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  assert.ok(m.rule('dangerous sites'))
+  while ((await m.post('uninstall')).left);
+  assert.equal(m.db.rules.length, 0)
+  for (let i = 1; i < 6; i++) await m.cron(i)
+  assert.equal(m.db.rules.length, 0)
+  assert.equal((await m.d1.prepare("SELECT COUNT(*) AS n FROM settings WHERE key LIKE 'danger%'").first()).n, 0)
+})
+
+test('history keeps the name of the rule that blocked a dangerous site', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  await m.d1.prepare('UPDATE devices SET created = ?').bind(Date.now() - 3600000).run()
+  m.db.traffic.push({ count: 1, dimensions: { queryName: 'phishing.testcategory.com', locationName: 'CloudNope Mac', resolverDecision: 3, policyName: 'CloudNope: dangerous sites', datetimeMinute: new Date(Math.floor(Date.now() / 60000 - 5) * 60000).toISOString().replace('.000', '') } })
+  await m.cron(5)
+  const [row] = await (await m.get('/api/log?show=blocked')).json()
+  assert.deepEqual([row.domain, row.blocked, row.policy], ['phishing.testcategory.com', 1, 'CloudNope: dangerous sites'])
 })

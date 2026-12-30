@@ -165,6 +165,7 @@ test('makes Apple profiles, QR codes and router addresses', async () => {
   const profile = await (await m.get(`/profile?id=${d.id}`)).text()
   assert.match(profile, new RegExp(`https://${d.host}/dns-query`))
   assert.match(profile, /Sam&#39;s Mac/)
+  assert.match(profile, /<key>PayloadScope<\/key><string>System<\/string>/)
   assert.match(await (await m.get(`/qr?id=${d.id}`)).text(), /^<svg/)
   assert.equal((await m.post('device/add', { name: 'Home', kind: 'router', ip: '999.1.1.1' })).status, 400)
   assert.equal((await m.post('device/add', { name: 'Home', kind: 'router', ip: '203.0.113.7' })).ipv4, '172.64.36.1, 172.64.36.2')

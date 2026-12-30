@@ -65,6 +65,7 @@ const findDevice = async (env, id) => {
   return device
 }
 
+// macOS refuses DNS settings unless they apply to the whole Mac, with a misleading error about a VPN.
 function profile(device) {
   const uuids = [crypto.randomUUID(), crypto.randomUUID()]
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -80,6 +81,7 @@ function profile(device) {
 <key>PayloadDescription</key><string>Sends this device's DNS lookups to your own Cloudflare account, which blocks ads and trackers.</string>
 <key>PayloadDisplayName</key><string>CloudNope (${xml(device.name)})</string>
 <key>PayloadIdentifier</key><string>com.cloudnope.dns.${xml(device.id)}</string>
+<key>PayloadScope</key><string>System</string>
 <key>PayloadType</key><string>Configuration</string>
 <key>PayloadUUID</key><string>${uuids[1]}</string><key>PayloadVersion</key><integer>1</integer>
 </dict></plist>`

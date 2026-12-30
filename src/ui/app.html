@@ -318,7 +318,7 @@ function instructions(d) {
   const scan = [li('Scan this with it, and sign in.', h('img', { class: 'qr', alt: 'QR code that opens this page', src: `/qr?id=${encodeURIComponent(d.id)}` })), li('Follow the steps it shows.')]
   return h('ol', { class: 'how' }, {
     iphone: () => here ? [li('Tap this in Safari, then Allow. ', h('div', {}, get)), li('Open Settings and tap Profile Downloaded, near the top.'), li('Tap Install.')] : scan,
-    mac: () => [li(h('div', {}, get)), li('Open the downloaded file.'), li('Open System Settings and search for Profiles. Double-click CloudNope, then Install.')],
+    mac: () => [li(h('div', {}, get)), li('Open the downloaded file.'), li('Open System Settings and search for Profiles. Double-click CloudNope, choose Install, then enter your Mac password.')],
     android: () => [li('Open Settings and search for Private DNS.'), li('Choose the option to enter a provider hostname.'), li('Enter this, then Save.', copyable(d.host))],
     windows: () => [li('This covers Chrome, Edge and Brave. Open the browser’s settings and search for secure DNS.'), li('Turn it on and choose a custom provider.'), li('Paste this.', copyable(doh))],
     browser: () => [li('Open your browser’s settings and search for secure DNS, or DNS over HTTPS in Firefox.'), li('Choose a custom provider.'), li('Paste this.', copyable(doh))],

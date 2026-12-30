@@ -142,21 +142,23 @@
       <li><h3>Add a device</h3><p>When the build finishes, open the dashboard link at the end of its log. Works with iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router.</p><p>Setting up your phone? Open <b>cloudnope.com/setup</b> on it and enter that address once.</p></li>
     </ol>
   </section>
-  <section class="limits">
-    <h2>Good to know</h2>
+  <section class="limits" id="faq">
+    <h2>Questions? Yep.</h2>
     <dl>
-      <div><dt>YouTube ads get through</dt><dd>CloudNope blocks whole domains. Ads served from the same place as the content still show.</dd></div>
-      <div><dt>It’s not a VPN or antivirus</dt><dd>It blocks domains. Cloudflare still handles every lookup.</dd></div>
-      <div><dt>Three names, any number of devices</dt><dd>That’s the limit on Cloudflare’s Free plan. Name them after people, or use one for your whole home. History shows the name, not which device.</dd></div>
-      <div><dt>Cloudflare asks for a payment method</dt><dd>Only if you’ve never used Zero Trust. Pick the Free plan. It costs nothing.</dd></div>
-      <div><dt>Your router may need a nudge</dt><dd>With plain IPv4 DNS, blocking stops when your home address changes, until you update it. Encrypted DNS and IPv6 avoid this.</dd></div>
-      <div><dt>You need a GitHub or GitLab account</dt><dd>The deploy button puts your own copy there.</dd></div>
-      <div><dt>History runs a few minutes behind</dt><dd>Cloudflare may sample very busy accounts.</dd></div>
+      <div><dt>Is this a VPN?</dt><dd>No. A VPN hides your traffic and your address. CloudNope only answers your devices’ lookups, and says nope to ads and trackers. Websites still see your address.</dd></div>
+      <div><dt>What if I want a VPN?</dt><dd>To reach your own devices from anywhere, try <a href="https://tailscale.com">Tailscale</a>. To hide your address from websites, or your browsing from public Wi-Fi, use a paid VPN you trust.</dd></div>
+      <div><dt>Can I use both?</dt><dd>Often, but a VPN usually handles lookups itself, so ads may get through while it’s on. Setting up CloudNope in your browser usually gets around that. On a Mac with Tailscale, setup gives you a command that keeps both working.</dd></div>
+      <div><dt>Is it an antivirus?</dt><dd>No. It blocks domains. It doesn’t scan files or fix an infected device.</dd></div>
+      <div><dt>Does it block YouTube ads?</dt><dd>No. They come from the same place as the videos, and CloudNope blocks whole domains.</dd></div>
+      <div><dt>Who can see my history?</dt><dd>You, and Cloudflare, which handles every lookup. We can’t. The dashboard keeps 30 days in your own account.</dd></div>
+      <div><dt>How many devices can I add?</dt><dd>As many as you like, under 3 names. That’s the limit on Cloudflare’s Free plan. Name them after people, or use one for your whole home. History shows the name, not which device.</dd></div>
+      <div><dt>Is it really free?</dt><dd>Yes, on Cloudflare’s Free plan. Cloudflare may ask for a payment method if you’ve never used Zero Trust. You also need a free GitHub or GitLab account for your copy.</dd></div>
+      <div><dt>Does it work on my router?</dt><dd>Yes, if you can change its DNS. Use encrypted DNS or IPv6 if it has them. With plain IPv4, blocking stops when your home address changes, until you update it.</dd></div>
     </dl>
   </section>
 </div>
 </main>
-<footer><a href="https://github.com/kidGodzilla/cloudnope">Source on GitHub</a><a href="/link">Saved dashboard address</a><p>Not affiliated with Cloudflare.</p></footer>
+<footer><a href="#faq">FAQ</a><a href="https://github.com/kidGodzilla/cloudnope">Source on GitHub</a><a href="/link">Saved dashboard address</a><p>Not affiliated with Cloudflare.</p></footer>
 <dialog class="boom" id="boom" aria-label="Nope"><strong>NOPE</strong><p>And that’s just the ads.</p><button type="button" class="big">Lovely</button></dialog>
 </body>
 </html>

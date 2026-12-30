@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -251,5 +251,33 @@ test('an update keeps this install’s names and database', () => {
     writeFileSync(mine, '{}')
     assert.throws(() => execFileSync('node', ['scripts/merge-config.mjs', mine, 'wrangler.jsonc'], { stdio: 'ignore' }))
     assert.equal(readFileSync(mine, 'utf8'), '{}')
+  } finally { rmSync(dir, { recursive: true }) }
+})
+
+test('the terminal install makes one database, asks for secrets once, and can run again', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cloudnope-'))
+  try {
+    for (const f of ['package.json', 'wrangler.jsonc', 'scripts']) cpSync(f, join(dir, f), { recursive: true })
+    writeFileSync(join(dir, 'state.json'), '{"dbs":[],"secrets":[],"calls":[]}')
+    writeFileSync(join(dir, 'npx'), `#!/usr/bin/env node
+import fs from 'node:fs'
+const s = JSON.parse(fs.readFileSync('state.json')), a = process.argv.slice(3), is = t => a.join(' ').startsWith(t)
+s.calls.push(a.join(' '))
+if (is('whoami')) console.log('{"loggedIn":true}')
+if (is('d1 list')) console.log(JSON.stringify(s.dbs))
+if (is('d1 create')) s.dbs.push({ name: a[2], uuid: 'made-1' })
+if (is('secret list')) console.log(JSON.stringify(s.secrets))
+if (is('secret put')) s.secrets.push({ name: a[2] })
+fs.writeFileSync('state.json', JSON.stringify(s))
+`)
+    chmodSync(join(dir, 'npx'), 0o755)
+    const go = () => execFileSync(process.execPath, ['scripts/setup.mjs'], { cwd: dir, env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } }).toString()
+    assert.match(go(), /permissionGroupKeys/)
+    go()
+    const s = JSON.parse(readFileSync(join(dir, 'state.json')))
+    assert.equal(s.dbs.length, 1)
+    assert.deepEqual(s.secrets.map(x => x.name), ['OWNER_EMAIL', 'CLOUDNOPE_TOKEN'])
+    assert.equal(s.calls.filter(c => c.startsWith('deploy --config wrangler.local.jsonc')).length, 2)
+    assert.match(readFileSync(join(dir, 'wrangler.local.jsonc'), 'utf8'), /"database_id": "made-1"/)
   } finally { rmSync(dir, { recursive: true }) }
 })

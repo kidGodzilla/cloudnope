@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "deploy": "node scripts/deploy.mjs",
+    "setup": "node scripts/setup.mjs",
     "bundle": "wrangler deploy --dry-run --outdir dist",
     "demo": "npm run bundle && node test/demo.mjs",
     "test": "npm run bundle && node --test test/*.test.mjs",

@@ -520,7 +520,9 @@ const homeOptions = (d, done) => [h('h3', {}, 'Home address'),
   S.ip ? h('div', {}, btn('I’m home, use this connection', moveHome(d, S.ip, done))) : h('p', {}, 'You’re connected over IPv6, so your IPv4 address isn’t visible here.')]
 
 function updateSteps() {
-  sheet(`Version ${S.latest} is ready`, h('ol', { class: 'how' }, h('li', {}, S.repo ? link('Open your Update page', `https://github.com/${S.repo}/actions/workflows/update.yml`, 'btn main') : 'Open your copy of CloudNope on GitHub, then Actions, then Update CloudNope.'),
+  if (!S.repo) return void sheet(`Version ${S.latest} is ready`, h('p', {}, 'Installed from a terminal? Run this in your cloudnope folder:'), copyable('git pull && npm install && npm run setup'),
+    h('p', {}, 'Used the Deploy button? Open your copy on GitHub or GitLab. On GitHub, choose Actions, Update CloudNope, then Run workflow.'))
+  sheet(`Version ${S.latest} is ready`, h('ol', { class: 'how' }, h('li', {}, link('Open your Update page', `https://github.com/${S.repo}/actions/workflows/update.yml`, 'btn main')),
     h('li', {}, 'Choose Run workflow, twice.'), h('li', {}, 'Cloudflare deploys it in a few minutes. Your settings and history stay.')))
 }
 

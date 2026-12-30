@@ -16,6 +16,12 @@ Setting up another device later? Open `/setup` at your address on that device.
 
 You need a GitHub or GitLab account, because the button puts your own copy there. If you've never used Cloudflare Zero Trust, Cloudflare also asks you to pick its Free plan and add a payment method. The plan costs nothing.
 
+**No GitHub account, or the button won't connect?** Install from a terminal instead. You need Node.js 22 or later.
+
+```sh
+git clone https://github.com/kidGodzilla/cloudnope && cd cloudnope && npm install && npm run setup
+```
+
 ## What you get
 
 - Blocking on iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router
@@ -34,7 +40,7 @@ You need a GitHub or GitLab account, because the button puts your own copy there
 
 ## Update or remove
 
-**Update:** the dashboard tells you when there's a new version. Tap Update and it takes you to the button in your GitHub copy. Your settings stay. Blocklists update by themselves.
+**Update:** the dashboard tells you when there's a new version. Tap Update and it takes you to the button in your GitHub copy. Your settings stay. Blocklists update by themselves. Installed from a terminal? Run `git pull && npm install && npm run setup`.
 
 **Reinstall:** just install again. CloudNope finds your old devices and offers to take them over.
 

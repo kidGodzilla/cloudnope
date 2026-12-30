@@ -5,3 +5,4 @@ dist/
 .env*
 lists-out/
 .DS_Store
+wrangler.local.jsonc

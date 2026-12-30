@@ -317,3 +317,15 @@ test('the updater brings in a new version, commits once, and keeps the copy’s 
     assert.match(readFileSync(join(dir, 'summary'), 'utf8'), /Updated to .*\nAlready up to date/s)
   } finally { rmSync(dir, { recursive: true }) }
 })
+
+test('explains a refused second device and leaves the first one blocking', async () => {
+  const m = await ready()
+  m.db.locationLimit = 2
+  const first = await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  const before = m.rule('ads and trackers').traffic
+  assert.match((await m.post('device/add', { name: 'Phone', kind: 'iphone' })).error, /refused another device.*still work/)
+  const s = await m.state()
+  assert.deepEqual(s.devices.map(d => d.id), [first.id])
+  assert.ok(s.devices[0].created)
+  assert.equal(m.rule('ads and trackers').traffic, before)
+})

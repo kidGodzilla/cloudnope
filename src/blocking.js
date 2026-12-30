@@ -205,6 +205,9 @@ export async function addDevice(env, { name, kind, ip, request }) {
     const make = () => left ? cf(env, 'PUT', `gateway/locations/${left.id}`, body) : cf(env, 'POST', 'gateway/locations', body)
     let made
     try { made = await make() } catch (e) {
+      if (devices.length && /access to this feature/i.test(e.message)) {
+        throw new Problem('devices', `Cloudflare refused another device: “${e.message}” The ones you have still work.`, e.status)
+      }
       // Cloudflare may refuse a home address it can't verify. The router's own addresses work without it.
       if (!ip || e.status < 400 || e.status >= 500 || [401, 403, 429].includes(e.status)) throw e
       body = place({ location, kind })

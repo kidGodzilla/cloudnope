@@ -18,6 +18,8 @@ async function call(env, method, path, body) {
   if (!res.ok || json.success === false || json.errors?.length) {
     const text = (json.errors ?? []).map(e => e.message).join('; ') || `HTTP ${res.status}`
     const code = res.status === 401 ? 'token' : /not[_ ]enabled/i.test(text) ? 'zerotrust' : 'cloudflare'
+    // Which request was refused, for the Worker's log. The account ID is left out.
+    console.error('Cloudflare refused', method, path.replace(/^\/accounts\/[^/]+/, ''), res.status, JSON.stringify(json.errors ?? []))
     throw new Problem(code, text, res.status)
   }
   return json

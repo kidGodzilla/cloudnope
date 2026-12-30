@@ -305,6 +305,8 @@ function addDevice(kind = guess()) {
     h('div', { class: 'wide stack' }, h('label', {}, 'Name', name),
       ip && h('label', {}, 'Your home’s public IPv4 address', ip, h('small', { class: 'soft' }, 'Everything at home shows up as one device. Not sure? Leave this as it is.'))),
     btn('Add it', act(async () => {
+      const same = S.devices.find(d => d.kind === kind && d.name === name.value.trim())
+      if (same) { toast(`${same.name} is already added. Here are its steps.`); return showDevice(same.id) }
       const d = await api('device/add', { kind, name: name.value, ip: ip ? ip.value : undefined, request })
       await load()
       showDevice(d.id)
@@ -586,6 +588,7 @@ async function start() {
   if (!S.choice) return S.earlier ? meetEarlier() : chooseList()
   if (location.pathname === '/setup') return addDevice()
   if (!S.onboarded && S.lists.done < S.lists.total) return fillLists()
+  if (!S.onboarded && S.devices.length) return showDevice(S.devices.reduce((a, b) => b.created > a.created ? b : a).id)
   if (!S.onboarded) return addDevice()
   dashboard()
 }

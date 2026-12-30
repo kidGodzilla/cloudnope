@@ -52,6 +52,7 @@ export async function start({ account = null, host = '', email = 'sam@example.co
       if (!old) return no(404, 'not found')
       return ok(Object.assign(old, body))
     }
+    if (set === 'locations' && db.locations.length >= (db.locationLimit ?? 250)) return no(403, 'This account does not have access to this feature.')
     if (set === 'lists' && db.lists.length >= listLimit) return no(400, 'Maximum number of lists reached')
     const made = { ...body, id: `${set}-${++db.id}` }
     if (set === 'locations') Object.assign(made, { doh_subdomain: `sub${db.id}`, ipv4_destination: '172.64.36.1', ipv4_destination_backup: '172.64.36.2', ip: `2a06:98c1:54::${db.id}` })

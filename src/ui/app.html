@@ -100,6 +100,7 @@ label{display:grid;gap:6px;font-weight:800}
 .find{flex:1 1 170px;width:auto}
 dialog{border:0;border-radius:28px;padding:26px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 40px);background:var(--paper);color:var(--ink)}
 dialog::backdrop{background:#0b1430a8}
+summary{cursor:pointer;font-weight:800;min-height:44px;display:list-item;padding-top:9px}
 dialog[open]{animation:rise .3s}
 
 /* The first NOPE */
@@ -125,6 +126,7 @@ const app = document.getElementById('app')
 const TOKEN = 'https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=' + encodeURIComponent(JSON.stringify([
   { key: 'teams', type: 'edit' }, { key: 'account_analytics', type: 'read' }, { key: 'account_settings', type: 'read' }])) + '&name=CloudNope'
 const KINDS = { iphone: 'iPhone or iPad', mac: 'Mac', android: 'Android', windows: 'Windows', browser: 'One browser', router: 'Whole home' }
+const label = kind => KINDS[kind] ?? 'Device'
 
 // Domain and device names come from outside, so they are only ever added as text.
 function h(tag, props, ...kids) {
@@ -141,6 +143,7 @@ function h(tag, props, ...kids) {
 const btn = (text, onclick, cls = '', more) => h('button', { type: 'button', class: cls, onclick, ...more }, text)
 const link = (text, href, cls) => h('a', { href, class: cls, target: '_blank', rel: 'noopener' }, text)
 const n = x => Number(x).toLocaleString()
+const nopes = x => `${n(x)} ${x === 1 ? 'nope' : 'nopes'}`
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 const FACES = {
@@ -235,6 +238,14 @@ function listCards(chosen, pick) {
     h('h2', {}, c.title), h('p', {}, c.about), h('small', { class: 'soft' }, c.credit)], () => pick(key), '', { 'aria-pressed': String(key === chosen) })))
 }
 
+function meetEarlier() {
+  const names = S.earlier.devices
+  step('meh', h('h1', {}, 'I’ve been here before'),
+    h('p', {}, names.length ? `This account already has CloudNope devices: ${names.join(', ')}. I can take them over and keep them blocking.` : 'This account already has a CloudNope setup. I can take it over.'),
+    h('p', { class: 'soft' }, 'Is another CloudNope still running? It will stop making changes, so delete it afterwards. Your own allow and block rules start fresh.'),
+    btn('Take over', act(async () => { await api('takeover', {}); await load(); chooseList() }), 'main big'))
+}
+
 function chooseList(chosen = 'balanced') {
   step('happy', h('h1', {}, 'You’re in. How grumpy should I be?'), listCards(chosen, chooseList),
     btn('Start blocking', act(async () => { await api('choice', { choice: chosen }); fillLists() }), 'main big'))
@@ -272,13 +283,14 @@ function addDevice(kind = guess()) {
   clearInterval(timer)
   const usual = { iphone: /iPad/.test(navigator.userAgent) ? 'iPad' : 'iPhone', mac: 'Mac', android: 'Android phone', windows: 'Windows PC', browser: 'Browser', router: 'Home' }[kind]
   const name = h('input', { id: 'name', maxlength: 40, value: usual, autocomplete: 'off' })
+  const request = crypto.randomUUID?.() ?? String(Math.random())
   const ip = kind === 'router' && h('input', { id: 'ip', value: S.ip, placeholder: '203.0.113.7', inputmode: 'decimal', autocomplete: 'off' })
   step('happy', h('h1', {}, 'What are we protecting?'),
     h('div', { class: 'pick kinds' }, Object.entries(KINDS).map(([k, label]) => btn(label, () => addDevice(k), '', { 'aria-pressed': String(k === kind) }))),
     h('div', { class: 'wide stack' }, h('label', {}, 'Name', name),
-      ip && h('label', {}, 'Your home’s public IPv4 address', ip, h('small', { class: 'soft' }, 'Everything at home shows up as one device. If your provider changes this address, add it again.'))),
+      ip && h('label', {}, 'Your home’s public IPv4 address', ip, h('small', { class: 'soft' }, 'Everything at home shows up as one device. Not sure? Leave this as it is.'))),
     btn('Add it', act(async () => {
-      const d = await api('device/add', { kind, name: name.value, ip: ip ? ip.value : undefined })
+      const d = await api('device/add', { kind, name: name.value, ip: ip ? ip.value : undefined, request })
       await load()
       showDevice(d.id)
     }), 'main big'),
@@ -300,7 +312,11 @@ function instructions(d) {
     android: () => [li('Open Settings and search for Private DNS.'), li('Choose the option to enter a provider hostname.'), li('Enter this, then Save.', copyable(d.host))],
     windows: () => [li('This covers Chrome, Edge and Brave. Open the browser’s settings and search for secure DNS.'), li('Turn it on and choose a custom provider.'), li('Paste this.', copyable(doh))],
     browser: () => [li('Open your browser’s settings and search for secure DNS, or DNS over HTTPS in Firefox.'), li('Choose a custom provider.'), li('Paste this.', copyable(doh))],
-    router: () => [li('Open your router’s settings and find DNS servers.'), li('Replace them with these.', (d.ipv4 ?? '').split(', ').filter(Boolean).map(copyable)), li('Save, then restart the router.')],
+    router: () => [li('Open your router’s settings and find DNS.'),
+      li('If it offers encrypted DNS (DoT or DNS over TLS), use this and skip the next step.', copyable(d.host)),
+      li('Otherwise, replace its DNS servers. If it has room for IPv6 DNS, use this one:', d.ipv6 && copyable(d.ipv6), d.ipv4 && [h('p', { style: 'margin-top:12px' }, 'Only IPv4? Use these. If your provider changes your address, open CloudNope at home and tap Update.'), d.ipv4.split(', ').map(copyable)]),
+      li('Save, then restart the router.')],
+    other: () => [li('This device came from an earlier setup, so it should already work.'), li('To set it up again on Apple devices:', h('div', {}, get)), li('On Android, use this as Private DNS:', copyable(d.host)), li('In a browser, use this as secure DNS:', copyable(doh))],
   }[d.kind]())
 }
 
@@ -420,15 +436,17 @@ function dashboard() {
     h('header', { class: 'top' },
       h('div', { class: 'row' }, h('span', { class: 'brand' }, 'CloudNope'), btn('Settings', settings, 'small push')),
       h('div', { class: 'hero' }, mascot(paused ? 'asleep' : t.blocked ? 'happy' : 'meh'), h('div', { class: 'stack' },
-        h('h1', {}, paused ? `Napping until ${clock(S.paused)}` : t.blocked ? `${n(t.blocked)} nopes today` : S.devices.length ? 'Ready and waiting' : 'Nobody to protect yet'),
+        h('h1', {}, paused ? `Napping until ${clock(S.paused)}` : t.blocked ? `${nopes(t.blocked)} today` : S.devices.length ? 'Ready and waiting' : 'Nobody to protect yet'),
         h('p', {}, paused ? 'Ads can get through right now.' : t.all ? `${Math.round(100 * t.blocked / t.all)}% of ${n(t.all)} lookups in the last 24 hours.` : S.devices.length ? 'Your numbers show up a few minutes after a device connects.' : 'Add a device to start blocking.'),
         S.devices.length > 0 && h('div', { class: 'row' }, paused ? btn('Wake up', act(async () => { await api('pause', { minutes: 0 }); await load(); dashboard() }), 'main') : [h('span', {}, 'Pause for'), pauseBtn(5), pauseBtn(30), pauseBtn(60)])))),
     h('main', { class: 'sheet' },
       S.problems.map(p => h('div', { class: 'err' }, p)),
+      homeBanner(),
+      S.latest && h('div', { class: 'card row' }, h('h2', {}, `Version ${S.latest} is ready`), btn('Update', updateSteps, 'main push')),
       !S.choice && h('div', { class: 'card row' }, h('h2', {}, 'No blocklist yet'), btn('Pick one', () => chooseList(), 'main push')),
       loading && h('div', { class: 'card row' }, h('div', {}, h('h2', {}, `Loading blocklist: ${Math.round(100 * S.lists.done / S.lists.total)}%`), h('p', { class: 'soft' }, 'It carries on by itself.')), btn('Watch', fillLists, 'push')),
       h('section', { class: 'stack' }, h('h2', {}, 'Devices'), h('div', { class: 'devices' },
-        S.devices.map(d => { const x = totals(d.id); return btn([h('h3', {}, d.name), h('span', {}, x.all ? `${n(x.blocked)} nopes` : KINDS[d.kind]), h('small', { class: 'soft' }, d.last_seen ? `Seen ${ago(d.last_seen)}` : 'Not seen yet')], () => deviceSheet(d)) }),
+        S.devices.map(d => { const x = totals(d.id); return btn([h('h3', {}, d.name), h('span', {}, x.all ? nopes(x.blocked) : label(d.kind)), h('small', { class: 'soft' }, d.last_seen ? `Seen ${ago(d.last_seen)}` : 'Not seen yet')], () => deviceSheet(d)) }),
         btn('Add a device', () => addDevice(), 'add'))),
       h('div', { class: 'cols' },
         h('section', { class: 'card' }, h('h2', {}, 'Last 24 hours'), h('p', { class: 'soft' }, h('span', { class: 'key' }, 'Red'), ' was blocked.'), chart()),
@@ -468,20 +486,48 @@ function sheet(title, ...kids) {
 }
 
 // Needs a second tap, so nothing is removed by accident.
-const twice = (label, sure, work) => {
+const twice = (text, sure, work) => {
   let armed = false
-  const b = btn(label, e => {
+  const b = btn(text, e => {
     if (armed) return act(work)(e)
     armed = true
     b.textContent = sure
-    setTimeout(() => { if (!b.disabled) { armed = false; b.textContent = label } }, 5000)
+    setTimeout(() => { if (!b.disabled) { armed = false; b.textContent = text } }, 5000)
   })
   return b
+}
+
+// Plain IPv4 DNS is matched by the home's public address, which providers change now and then.
+const moveHome = (d, ip, after) => act(async () => {
+  try { await api('device/home', { id: d.id, ip }) } catch (e) {
+    if (e.code !== 'cloudflare') throw e
+    return void sheet('Cloudflare wants to check you’re home', h('p', {}, 'While on your home internet, open Resolver endpoints under Traffic controls, edit “' + d.location + '” and save the address it fills in.'),
+      h('div', {}, link('Open Cloudflare', 'https://one.dash.cloudflare.com/', 'btn main')), h('p', { class: 'soft' }, `It said: ${e.message}`))
+  }
+  await load(); toast(`${d.name} is up to date.`); after()
+})
+
+function homeBanner() {
+  const d = S.devices.find(x => x.kind === 'router' && x.home_ip && S.ip && x.home_ip !== S.ip)
+  if (!d || sessionStorage.getItem('away') === S.ip) return null
+  const card = h('div', { class: 'card row' }, h('div', { style: 'flex:1 1 260px' }, h('h2', {}, 'Are you at home?'), h('p', { class: 'soft' }, 'Your internet address looks new. If you’re home, one tap keeps everything blocked.')),
+    btn('Yes, update it', moveHome(d, S.ip, refresh), 'main'), btn('No', () => { sessionStorage.setItem('away', S.ip); card.remove() }))
+  return card
+}
+
+const homeOptions = (d, done) => [h('h3', {}, 'Home address'),
+  h('p', { class: 'soft' }, 'Only matters if your router uses the IPv4 DNS servers. Encrypted DNS and IPv6 never need this.'),
+  S.ip ? h('div', {}, btn('I’m home, use this connection', moveHome(d, S.ip, done))) : h('p', {}, 'You’re connected over IPv6, so your IPv4 address isn’t visible here.')]
+
+function updateSteps() {
+  sheet(`Version ${S.latest} is ready`, h('ol', { class: 'how' }, h('li', {}, S.repo ? link('Open your Update page', `https://github.com/${S.repo}/actions/workflows/update.yml`, 'btn main') : 'Open your copy of CloudNope on GitHub, then Actions, then Update CloudNope.'),
+    h('li', {}, 'Choose Run workflow, twice.'), h('li', {}, 'Cloudflare deploys it in a few minutes. Your settings and history stay.')))
 }
 
 function deviceSheet(d) {
   const s = sheet(d.name, h('p', {}, d.last_seen ? `Last seen ${ago(d.last_seen)}.` : 'Not seen yet. Finish setting it up to start blocking.'),
     h('div', { class: 'row' }, btn('Setup steps', () => { s.close(); showDevice(d.id) }, 'main'), btn('See its lookups', () => { view.device = d.id; s.close(); refresh(); document.getElementById('log').scrollIntoView({ block: 'center' }) })),
+    d.kind === 'router' && homeOptions(d, () => { s.close(); refresh() }),
     h('p', { class: 'soft' }, 'Before removing it, turn off CloudNope on the device. Otherwise it may lose its internet connection.'),
     h('div', {}, twice('Remove device', 'Yes, it’s turned off there', async () => { await api('device/remove', { id: d.id }); view.device = ''; await load(); s.close(); refresh() })))
 }
@@ -501,6 +547,7 @@ function settings() {
     S.custom.length > 0 && h('ul', { class: 'list', style: 'margin:0' }, S.custom.map(c => h('li', {}, h('div', { class: 'name' }, c.domain, h('small', {}, `${c.action === 'allow' ? 'Always allowed' : 'Always blocked'}${c.device ? ` on ${S.devices.find(d => d.id === c.device)?.name}` : ''}`)),
       btn('Remove', act(async () => { await api('custom', { domain: c.domain, device: c.device }); await load(); refresh(); settings() }), 'small', { 'aria-label': `Remove the rule for ${c.domain}` })))),
     h('h3', {}, 'New devices'), h('p', {}, 'On any new device, open this address and it shows you what to do.', copyable(`${location.host}/setup`)),
+    h('h3', {}, 'Version'), h('p', {}, S.latest ? `You have ${S.version}. ` : `${S.version}, the latest as of the last daily check.`, S.latest && btn(`Update to ${S.latest}`, updateSteps, 'small')),
     h('h3', {}, 'Uninstall'), h('p', { class: 'soft' }, 'Turn off CloudNope on every device first, or they may lose their internet connection. This removes your lists, rules, devices and history.'),
     h('div', {}, twice('Remove everything', 'Yes, remove everything', async () => {
       clearInterval(timer)
@@ -515,7 +562,7 @@ async function start() {
   try { await load() } catch (e) { return step('meh', h('h1', {}, 'That didn’t load'), h('p', {}, e.message), btn('Try again', () => location.reload(), 'main big')) }
   const id = new URLSearchParams(location.hash.slice(1)).get('device')
   if (id && S.devices.some(d => d.id === id)) return showDevice(id)
-  if (!S.choice) return chooseList()
+  if (!S.choice) return S.earlier ? meetEarlier() : chooseList()
   if (location.pathname === '/setup') return addDevice()
   if (!S.onboarded && S.lists.done < S.lists.total) return fillLists()
   if (!S.onboarded) return addDevice()

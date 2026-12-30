@@ -1,5 +1,5 @@
 // A pretend Cloudflare: runs the real Worker in workerd and answers every outgoing request itself.
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { convertV4MiniflareOptions, Miniflare, Response } from 'miniflare'
 
@@ -7,10 +7,9 @@ const b64 = x => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toSt
 const DOMAINS = ['ad.doubleclick.net', 'app-measurement.com', 'graph.facebook.com', 'metrics.icloud.com', 'sdk.appsflyer.com']
 const FINE = ['icloud.com', 'github.com', 'wikipedia.org', 'open.spotify.com', 'maps.apple.com', 'cdn.jsdelivr.net', 'news.ycombinator.com']
 
-export async function start({ email = 'sam@example.com', listLimit = 100, pieces = 24, fields, port = 0 } = {}) {
+export async function start({ account = null, host = '', email = 'sam@example.com', listLimit = 100, pieces = 24, fields, port = 0 } = {}) {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-  const db = { rules: [], lists: [], locations: [{ id: 'theirs', name: 'Office' }], apps: [], idps: [], org: null, traffic: [], calls: [], max: 0, fail: null }
-  let id = 0
+  const db = account ?? { rules: [], lists: [], locations: [{ id: 'theirs', name: 'Office' }], apps: [], idps: [], org: null, traffic: [], calls: [], fail: null, upstream: '0.2.0', id: 0 }
   const chunk = i => JSON.stringify([{ value: `ads${i}.example.com` }, { value: `track${i}.example.net` }])
   const chunks = Array.from({ length: pieces }, (_, i) => createHash('sha256').update(chunk(i)).digest('hex').slice(0, 16))
   const ok = result => Response.json({ success: true, errors: [], result })
@@ -19,6 +18,7 @@ export async function start({ email = 'sam@example.com', listLimit = 100, pieces
   async function outside(request) {
     const url = new URL(request.url), { method } = request
     db.calls.push(`${method} ${url.pathname}`)
+    if (url.pathname.endsWith('/main/package.json')) return Response.json({ version: db.upstream })
     if (url.hostname === 'raw.githubusercontent.com') {
       const file = url.pathname.split('/').pop()
       if (file === 'manifest.json') return Response.json({ count: 71168, updated: new Date().toISOString(), chunks })
@@ -39,6 +39,7 @@ export async function start({ email = 'sam@example.com', listLimit = 100, pieces
       return db.org ? ok(db.org) : no(404, 'not found')
     }
     const [area, kind, item] = path.split('/')
+    if (kind === 'locations' && db.pickyAboutIps && body?.networks?.length) return no(400, 'Source IP must match your own')
     const set = { 'gateway/rules': 'rules', 'gateway/lists': 'lists', 'gateway/locations': 'locations', 'access/apps': 'apps', 'access/identity_providers': 'idps' }[`${area}/${kind}`]
     if (method === 'GET') return ok(db[set].length ? db[set] : null)
     if (method === 'DELETE') { db[set] = db[set].filter(x => x.id !== item); return ok({ id: item }) }
@@ -48,10 +49,9 @@ export async function start({ email = 'sam@example.com', listLimit = 100, pieces
       return ok(Object.assign(old, body))
     }
     if (set === 'lists' && db.lists.length >= listLimit) return no(400, 'Maximum number of lists reached')
-    if (db[set].some(x => x.name === body.name)) return no(409, 'already exists')
-    const made = { ...body, id: `${set}-${++id}` }
-    if (set === 'locations') Object.assign(made, { doh_subdomain: `sub${id}`, ipv4_destination: '172.64.36.1', ipv4_destination_backup: '172.64.36.2' })
-    if (set === 'apps') made.aud = `aud-${id}`
+    const made = { ...body, id: `${set}-${++db.id}` }
+    if (set === 'locations') Object.assign(made, { doh_subdomain: `sub${db.id}`, ipv4_destination: '172.64.36.1', ipv4_destination_backup: '172.64.36.2', ip: `2a06:98c1:54::${db.id}` })
+    if (set === 'apps') made.aud = `aud-${db.id}`
     db[set].push(made)
     return ok(made)
   }
@@ -72,15 +72,15 @@ export async function start({ email = 'sam@example.com', listLimit = 100, pieces
       ...[...readFileSync('dist/index.js', 'utf8').matchAll(/from "\.\/([^"]+\.(?:html|svg))"/g)].map(m => ({ type: 'Text', path: `dist/${m[1]}`, contents: readFileSync(`dist/${m[1]}`, 'utf8') })),
     ],
     modulesRoot: 'dist', compatibilityDate: '2026-12-01', port, d1Databases: { DB: 'db' },
-    bindings: { CLOUDNOPE_TOKEN: 'good', OWNER_EMAIL: email }, outboundService: outside, name: 'cloudnope',
+    bindings: { CLOUDNOPE_TOKEN: 'good', OWNER_EMAIL: email, REPO: 'sam/cloudnope' }, outboundService: outside, name: 'cloudnope',
   }))
   const d1 = await mf.getD1Database('DB')
-  const sql = readFileSync('migrations/0001_init.sql', 'utf8').replace(/--.*$/gm, '')
+  const sql = readdirSync('migrations').sort().map(f => readFileSync(`migrations/${f}`, 'utf8')).join('\n').replace(/--.*$/gm, '')
   await d1.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => d1.prepare(s)))
 
   const token = (claims = {}) => {
     const now = Math.floor(Date.now() / 1000)
-    const text = `${b64({ alg: 'RS256', kid: 'k1' })}.${b64({ aud: [db.apps[0]?.aud], iss: 'https://sam.cloudflareaccess.com', email, exp: now + 3600, nbf: now - 5, ...claims })}`
+    const text = `${b64({ alg: 'RS256', kid: 'k1' })}.${b64({ aud: [(db.apps.find(a => host.endsWith(`/${a.domain}`)) ?? db.apps[0])?.aud], iss: 'https://sam.cloudflareaccess.com', email, exp: now + 3600, nbf: now - 5, ...claims })}`
     return `${text}.${sign('sha256', Buffer.from(text), privateKey).toString('base64url')}`
   }
   const cron = async minute => (await mf.getWorker()).scheduled({ scheduledTime: new Date(minute * 60000), cron: '* * * * *' })

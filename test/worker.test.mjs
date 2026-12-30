@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { start } from './mock.mjs'
 
@@ -6,13 +10,13 @@ const HOST = 'https://cloudnope.sam.workers.dev'
 const open = []
 after(() => Promise.all(open.map(m => m.mf.dispose())))
 
-async function boot(options) {
-  const m = await start(options)
+async function boot({ host = HOST, ...options } = {}) {
+  const m = await start({ ...options, host })
   open.push(m)
-  const headers = signed => ({ Origin: HOST, 'Content-Type': 'application/json', ...(signed && { 'Cf-Access-Jwt-Assertion': m.token() }) })
-  m.get = async (path, jwt = m.token()) => m.mf.dispatchFetch(HOST + path, { redirect: 'manual', headers: jwt ? { 'Cf-Access-Jwt-Assertion': jwt } : {} })
+  const headers = signed => ({ Origin: host, 'Content-Type': 'application/json', ...(signed && { 'Cf-Access-Jwt-Assertion': m.token() }) })
+  m.get = async (path, jwt = m.token()) => m.mf.dispatchFetch(host + path, { redirect: 'manual', headers: jwt ? { 'Cf-Access-Jwt-Assertion': jwt } : {} })
   m.post = async (name, body = {}, signed = true) => {
-    const r = await m.mf.dispatchFetch(`${HOST}/api/${name}`, { method: 'POST', headers: headers(signed), body: JSON.stringify(body) })
+    const r = await m.mf.dispatchFetch(`${host}/api/${name}`, { method: 'POST', headers: headers(signed), body: JSON.stringify(body) })
     return { status: r.status, ...await r.json().catch(() => ({})) }
   }
   m.state = async () => (await m.get('/api/state')).json()
@@ -90,7 +94,7 @@ test('settles for what fits when the account runs out of lists', async () => {
   assert.equal(m.rule('ads and trackers').traffic.match(/\$/g).length, 15)
   m.db.calls.length = 0
   assert.equal((await m.post('sync')).finished, true)
-  assert.equal(m.db.calls.filter(c => c.startsWith('POST')).length, 0)
+  assert.equal(m.db.calls.filter(c => /^(POST|PUT)/.test(c)).length, 0)
 })
 
 test('rules only touch CloudNope devices, and own rules work per device', async () => {
@@ -168,4 +172,84 @@ test('uninstall removes only what CloudNope made', async () => {
   do { m.db.calls.length = 0; r = await m.post('uninstall'); assert.ok(!r.error, r.error); assert.ok(m.db.calls.length < 50) } while (r.left)
   assert.deepEqual([m.db.rules, m.db.lists, m.db.locations].map(x => x.map(y => y.id)), [['r'], ['l'], ['theirs']])
   assert.equal((await m.state()).choice, null)
+})
+
+test('follows a home whose address changes', async () => {
+  const m = await ready()
+  const d = await m.post('device/add', { name: 'Home', kind: 'router', ip: '203.0.113.7' })
+  assert.match(d.ipv6, /^2a06:/)
+  const at = () => m.db.locations.at(-1).networks[0].network
+  const r = await m.mf.dispatchFetch(`${HOST}/api/device/home`, { method: 'POST', headers: { Origin: HOST, 'Cf-Access-Jwt-Assertion': m.token(), 'CF-Connecting-IP': '203.0.113.9' }, body: JSON.stringify({ id: d.id }) })
+  assert.equal(r.status, 200)
+  assert.equal(at(), '203.0.113.9/32')
+  assert.deepEqual(m.db.locations.at(-1).endpoints.ipv6, { enabled: true })
+  const bare = await m.post('device/add', { name: 'Cabin', kind: 'router' })
+  assert.ok(bare.ipv6 && !bare.ipv4)
+  m.db.pickyAboutIps = true
+  const picky = await m.post('device/add', { name: 'Flat', kind: 'router', ip: '203.0.113.50' })
+  assert.ok(picky.ipv6 && !picky.ipv4 && !picky.home_ip)
+  assert.equal((await m.post('device/home', { id: d.id, ip: '203.0.113.51' })).code, 'cloudflare')
+  assert.equal((await m.state()).devices[0].home_ip, '203.0.113.9')
+})
+
+test('adding a device twice by accident makes one device', async () => {
+  const m = await ready()
+  const add = { name: 'Mac', kind: 'mac', request: 'abc' }
+  const [a, b] = [await m.post('device/add', add), await m.post('device/add', add)]
+  assert.equal(a.id, b.id)
+  // Made in Cloudflare, but the reply never arrived.
+  await m.d1.prepare('DELETE FROM devices').run()
+  assert.equal((await m.post('device/add', { ...add, request: 'def' })).id, a.id)
+  assert.equal(m.db.locations.length, 2)
+  assert.notEqual((await m.post('device/add', { ...add, request: 'ghi' })).id, a.id)
+})
+
+test('a reinstall takes over the old devices without a gap, and the old one stands down', async () => {
+  const old = await ready()
+  const phone = await old.post('device/add', { name: 'Phone', kind: 'iphone' })
+  const fresh = await boot({ account: old.db, host: 'https://nope-2.sam.workers.dev' })
+  await fresh.post('lock', {}, false)
+  assert.deepEqual((await fresh.state()).earlier, { devices: ['Phone'] })
+  await fresh.post('takeover')
+  assert.equal(old.db.rules.length, 1)
+  assert.equal(fresh.rule('ads and trackers').traffic.match(/\$/g).length, 24)
+  await fresh.post('choice', { choice: 'balanced' })
+  await fresh.fill()
+  assert.equal(old.db.lists.length, 24)
+  const s = await fresh.state()
+  assert.deepEqual([s.devices[0].id, s.devices[0].host, s.earlier], [phone.id, phone.host, null])
+  assert.match((await old.post('pause', { minutes: 5 })).error ?? '', /Another CloudNope/)
+  assert.equal((await old.state()).paused, 0)
+  assert.match((await old.post('uninstall')).error ?? '', /Another CloudNope/)
+  assert.equal(fresh.rule('ads and trackers').enabled, true)
+})
+
+test('an interrupted install reuses its own lists', async () => {
+  const m = await ready()
+  await m.d1.prepare('DELETE FROM slots WHERE slot > 4').run()
+  await m.fill()
+  assert.equal(m.db.lists.length, 24)
+})
+
+test('says when an update is ready', async () => {
+  const m = await ready()
+  await m.cron(184)
+  assert.equal((await m.state()).latest, null)
+  m.db.upstream = '0.10.0'
+  await m.cron(184)
+  const s = await m.state()
+  assert.deepEqual([s.latest, s.repo], ['0.10.0', 'sam/cloudnope'])
+})
+
+test('an update keeps this install’s names and database', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cloudnope-')), mine = join(dir, 'mine.jsonc')
+  try {
+    writeFileSync(mine, '{"name":"my-nope","d1_databases":[{"binding":"DB","database_name":"my-db","database_id":"1234"}]}')
+    execFileSync('node', ['scripts/merge-config.mjs', mine, 'wrangler.jsonc'])
+    const merged = readFileSync(mine, 'utf8')
+    for (const s of ['"name": "my-nope"', '"database_name": "my-db"', '"database_id": "1234"', '"crons"']) assert.ok(merged.includes(s), s)
+    writeFileSync(mine, '{}')
+    assert.throws(() => execFileSync('node', ['scripts/merge-config.mjs', mine, 'wrangler.jsonc'], { stdio: 'ignore' }))
+    assert.equal(readFileSync(mine, 'utf8'), '{}')
+  } finally { rmSync(dir, { recursive: true }) }
 })

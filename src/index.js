@@ -2,11 +2,15 @@ import qrcode from 'qrcode-generator'
 import page from './ui/app.html'
 import icon from './ui/icon.svg'
 import { lock, lockState, owners, signedIn } from './access.js'
-import { addDevice, applyRules, CHOICES, pause, removeDevice, resumeIfDue, syncLists, uninstall } from './blocking.js'
+import {
+  addDevice, applyRules, CHOICES, findEarlier, moveHome, pause, removeDevice, resumeIfDue, syncLists, takeOver, uninstall,
+} from './blocking.js'
 import { Problem } from './cloudflare.js'
 import { ingest, prune, readLog, summary } from './history.js'
 import { get, getAll, set } from './store.js'
+import { version } from '../package.json'
 
+const LATEST = 'https://raw.githubusercontent.com/kidGodzilla/cloudnope/main/package.json'
 const KINDS = ['iphone', 'mac', 'android', 'windows', 'browser', 'router']
 const SAFE = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex',
@@ -30,6 +34,28 @@ function cleanDomain(value) {
   try { s = new URL(s.includes('://') ? s : `https://${s}`).hostname } catch { s = '' }
   if (!/^(?=.{4,253}$)([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(s)) throw new Problem('input', "That doesn't look like a domain.")
   return s
+}
+
+function cleanIp(value) {
+  const parts = String(value ?? '').trim().split('.')
+  if (parts.length !== 4 || !parts.every(p => /^\d{1,3}$/.test(p) && Number(p) < 256)) {
+    throw new Problem('input', "Enter your home's public IPv4 address, like 203.0.113.7.")
+  }
+  return parts.map(Number).join('.')
+}
+
+const visitorIp = request => { const ip = request.headers.get('CF-Connecting-IP') ?? ''; return ip.includes('.') ? ip : '' }
+
+const newer = (a, b) => {
+  const [x, y] = [a, b].map(v => String(v).split('.').map(Number))
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]
+  return false
+}
+
+async function checkVersion(env) {
+  const res = await fetch(LATEST, { signal: AbortSignal.timeout(10000) })
+  const latest = res.ok && (await res.json()).version
+  if (/^\d+\.\d+\.\d+$/.test(latest)) await set(env, 'latest', latest)
 }
 
 const findDevice = async (env, id) => {
@@ -71,12 +97,13 @@ async function state(env, request) {
   ])
   const chunks = settings.manifest?.chunks ?? []
   const done = slots.filter(s => chunks[s.slot] === s.hash).length
-  const ip = request.headers.get('CF-Connecting-IP') ?? ''
+  const earlier = settings.choice || devices.length ? null : await findEarlier(env).catch(() => null)
   return {
     choice: settings.choice ?? null, choices: CHOICES, onboarded: !!settings.onboarded, celebrated: !!settings.celebrated,
     paused: settings.paused > Date.now() ? settings.paused : 0, ingestedAt: settings.ingestedAt ?? null,
     lists: { done, total: chunks.length, count: settings.manifest?.count ?? 0, full: !!settings.full, updated: settings.manifest?.updated ?? null },
-    problems: Object.values(settings.problems ?? {}), devices, custom, stats, ip: ip.includes('.') ? ip : '',
+    problems: Object.values(settings.problems ?? {}), devices, custom, stats, ip: visitorIp(request), earlier,
+    version, latest: settings.latest && newer(settings.latest, version) ? settings.latest : null, repo: /^[\w.-]+\/[\w.-]+$/.test(env.REPO ?? '') ? env.REPO : null,
   }
 }
 
@@ -86,17 +113,20 @@ const actions = {
     await set(env, 'choice', body.choice)
   },
   sync: env => syncLists(env),
+  takeover: env => takeOver(env),
   onboarded: env => set(env, 'onboarded', true),
   celebrated: env => set(env, 'celebrated', true),
   'device/add': async (env, body) => {
     const name = String(body.name ?? '').replace(/[^\p{L}\p{N} '’()._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40)
     if (!name) throw new Problem('input', 'Give the device a name.')
     if (!KINDS.includes(body.kind)) throw new Problem('input', 'Pick a device type.')
-    const parts = String(body.ip ?? '').trim().split('.')
-    if (body.kind === 'router' && !(parts.length === 4 && parts.every(p => /^\d{1,3}$/.test(p) && Number(p) < 256))) {
-      throw new Problem('input', "Enter your home's public IPv4 address, like 203.0.113.7.")
-    }
-    return addDevice(env, { name, kind: body.kind, ip: parts.map(Number).join('.') })
+    const ip = body.kind === 'router' && body.ip ? cleanIp(body.ip) : null
+    return addDevice(env, { name, kind: body.kind, ip, request: typeof body.request === 'string' ? body.request.slice(0, 40) : null })
+  },
+  'device/home': async (env, body, request) => {
+    const device = await findDevice(env, body.id)
+    if (device.kind !== 'router') throw new Problem('input', 'Only a whole-home device needs this.')
+    await moveHome(env, device, cleanIp(body.ip || visitorIp(request)))
   },
   'device/remove': (env, body) => removeDevice(env, String(body.id)),
   custom: async (env, body) => {
@@ -153,7 +183,7 @@ async function handle(request, env) {
   if (post) {
     const name = path.slice(5)
     if (!path.startsWith('/api/') || !Object.hasOwn(actions, name)) return reply({ error: 'Not found.' }, 404)
-    return reply(await actions[name](env, await request.json().catch(() => ({})) ?? {}) ?? { ok: true })
+    return reply(await actions[name](env, await request.json().catch(() => ({})) ?? {}, request) ?? { ok: true })
   }
   switch (path) {
     case '/':
@@ -185,6 +215,7 @@ export default {
     await run(env, 'pause', () => resumeIfDue(env))
     // One heavy job per run, to stay inside the Free plan's limits.
     if (minute % 1440 === 182) await run(env, 'cleanup', () => prune(env))
+    else if (minute % 1440 === 184) await checkVersion(env).catch(() => {})
     else if (minute % 5 === 0) await run(env, 'logs', () => ingest(env))
     else await run(env, 'lists', () => syncLists(env))
   },

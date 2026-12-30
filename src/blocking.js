@@ -25,6 +25,28 @@ async function manifest(env, choice) {
   return fresh
 }
 
+const listName = slot => `${PREFIX} ${String(slot + 1).padStart(3, '0')}`
+const LIST = /^CloudNope (\d{3})$/
+
+// Two installs on one account would keep undoing each other's work. Each one signs its rules,
+// and stops when it finds someone else's.
+async function installId(env) {
+  const saved = await get(env, 'install')
+  if (saved) return saved
+  await env.DB.prepare("INSERT OR IGNORE INTO settings VALUES ('install', ?)").bind(JSON.stringify(crypto.randomUUID().slice(0, 8))).run()
+  return get(env, 'install')
+}
+const signature = id => `Managed by CloudNope (${id})`
+
+async function ourRules(env) {
+  const rules = (await cf(env, 'GET', 'gateway/rules') ?? []).filter(r => r.name?.startsWith(`${PREFIX}: `))
+  const mine = signature(await installId(env))
+  if (rules.some(r => r.description !== mine)) {
+    throw new Problem('other', 'Another CloudNope manages this Cloudflare account, so this one has stopped making changes.')
+  }
+  return rules
+}
+
 async function saveList(env, slot, listId, hash, choice) {
   const res = await fetch(`${SOURCE}/${choice}/${hash}.json`, { signal: AbortSignal.timeout(15000) })
   if (!res.ok) {
@@ -33,8 +55,7 @@ async function saveList(env, slot, listId, hash, choice) {
     throw new Problem('lists', 'The blocklist just changed. Trying again.')
   }
   // Passed through as text: parsing it would use up the Free plan's CPU time.
-  const name = `${PREFIX} ${String(slot + 1).padStart(3, '0')}`
-  const body = `{"name":"${name}","type":"DOMAIN","items":${await res.text()}}`
+  const body = `{"name":"${listName(slot)}","type":"DOMAIN","items":${await res.text()}}`
   let id = listId
   if (id) {
     try { await cf(env, 'PUT', `gateway/lists/${id}`, body) } catch (e) { if (e.status !== 404) throw e; id = null }
@@ -44,10 +65,7 @@ async function saveList(env, slot, listId, hash, choice) {
       id = (await cf(env, 'POST', 'gateway/lists', body)).id
     } catch (e) {
       if (e.status === 401 || e.status === 403 || e.status === 429 || e.status >= 500) throw e
-      const left = (await cf(env, 'GET', 'gateway/lists') ?? []).find(l => l.name === name)
-      if (!left) throw new Problem('full', e.message)
-      id = left.id
-      await cf(env, 'PUT', `gateway/lists/${id}`, body)
+      throw new Problem('full', e.message)
     }
   }
   await env.DB.prepare('INSERT INTO slots VALUES (?1, ?2, ?3) ON CONFLICT (slot) DO UPDATE SET list_id = ?2, hash = ?3')
@@ -69,8 +87,17 @@ export const syncLists = env => withLock(env, async () => {
 
   let hitLimit = false
   const batch = todo.slice(0, BATCH)
+  if (batch.length) await ourRules(env)
+  // Reuse lists left by an interrupted run or an earlier install.
+  const known = new Map(slots.map(s => [s.slot, s.list_id]))
+  if (batch.some(c => !known.has(c.slot))) {
+    for (const l of await cf(env, 'GET', 'gateway/lists') ?? []) {
+      const slot = Number(l.name?.match(LIST)?.[1]) - 1
+      if (slot >= 0 && !known.has(slot)) known.set(slot, l.id)
+    }
+  }
   for (let i = 0; i < batch.length && !hitLimit; i += 5) {
-    const part = await Promise.allSettled(batch.slice(i, i + 5).map(c => saveList(env, c.slot, have.get(c.slot)?.list_id, c.hash, choice)))
+    const part = await Promise.allSettled(batch.slice(i, i + 5).map(c => saveList(env, c.slot, known.get(c.slot), c.hash, choice)))
     const errors = part.filter(p => p.status === 'rejected').map(p => p.reason)
     const other = errors.find(e => e.code !== 'full')
     if (other) throw other
@@ -122,10 +149,10 @@ export async function applyRules(env) {
     { name: `${PREFIX}: always block`, action: 'block', precedence: 9102, enabled: blocking, traffic: devices.length && own('block') },
     { name: `${PREFIX}: ads and trackers`, action: 'block', precedence: 9103, enabled: blocking, traffic: devices.length && lists.length && `${at(devices)} and (${lists.join(' or ')})` },
   ]
-  const existing = await cf(env, 'GET', 'gateway/rules') ?? []
+  const existing = await ourRules(env), description = signature(await installId(env))
   for (const { traffic, ...rule } of want) {
     const old = existing.find(r => r.name === rule.name)
-    const body = { ...rule, traffic, filters: ['dns'], description: 'Managed by CloudNope' }
+    const body = { ...rule, traffic, filters: ['dns'], description }
     if (!traffic) { if (old) await cf(env, 'DELETE', `gateway/rules/${old.id}`) }
     else if (old) await cf(env, 'PUT', `gateway/rules/${old.id}`, body)
     else await cf(env, 'POST', 'gateway/rules', body)
@@ -133,8 +160,9 @@ export async function applyRules(env) {
 }
 
 export async function pause(env, minutes) {
+  const before = await get(env, 'paused') ?? 0
   await set(env, 'paused', minutes ? Date.now() + minutes * 60000 : 0)
-  await applyRules(env)
+  try { await applyRules(env) } catch (e) { await set(env, 'paused', before); throw e }
 }
 
 export async function resumeIfDue(env) {
@@ -142,24 +170,58 @@ export async function resumeIfDue(env) {
   if (until && until <= Date.now()) { await applyRules(env); await set(env, 'paused', 0) }
 }
 
-export async function addDevice(env, { name, kind, ip }) {
-  const taken = new Set((await cf(env, 'GET', 'gateway/locations') ?? []).map(l => l.name))
-  let location = `${PREFIX} ${name}`
-  for (let n = 2; taken.has(location); n++) location = `${PREFIX} ${name} ${n}`
+const place = ({ location, kind, home_ip: ip }) => {
   const router = kind === 'router'
-  const made = await cf(env, 'POST', 'gateway/locations', {
+  return {
     name: location, client_default: false, ecs_support: false,
-    ...(router && { networks: [{ network: `${ip}/32` }] }),
-    endpoints: { doh: { enabled: true }, dot: { enabled: true }, ipv4: { enabled: router }, ipv6: { enabled: false } },
-  })
-  const device = {
-    id: made.id, name, location, kind, host: `${made.doh_subdomain}.cloudflare-gateway.com`,
-    ipv4: router ? [made.ipv4_destination, made.ipv4_destination_backup].filter(Boolean).join(', ') : null, created: Date.now(),
+    networks: router && ip ? [{ network: `${ip}/32` }] : [],
+    // A router's IPv6 address belongs to it alone, so it keeps working when the home's own address changes.
+    endpoints: { doh: { enabled: true }, dot: { enabled: true }, ipv4: { enabled: !!(router && ip) }, ipv6: { enabled: router } },
   }
-  await env.DB.prepare('INSERT INTO devices (id, name, location, kind, host, ipv4, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(...Object.values(device)).run()
+}
+
+const COLUMNS = ['id', 'name', 'location', 'kind', 'host', 'ipv4', 'ipv6', 'home_ip', 'request', 'created', 'last_seen']
+const save = (env, device) => env.DB.prepare(`INSERT OR REPLACE INTO devices (${COLUMNS.join()}) VALUES (${COLUMNS.map(() => '?').join()})`)
+  .bind(...COLUMNS.map(c => device[c] ?? null)).run()
+
+// What Cloudflare tells us about a location, as a device.
+const describe = l => ({
+  id: l.id, location: l.name, host: `${l.doh_subdomain}.cloudflare-gateway.com`, ipv6: l.endpoints?.ipv6?.enabled ? l.ip : null,
+  ipv4: l.endpoints?.ipv4?.enabled ? [l.ipv4_destination, l.ipv4_destination_backup].filter(Boolean).join(', ') : null,
+  home_ip: l.networks?.[0]?.network?.replace('/32', '') ?? null,
+})
+
+export async function addDevice(env, { name, kind, ip, request }) {
+  const devices = (await env.DB.prepare('SELECT * FROM devices').all()).results
+  const again = request && devices.find(d => d.request === request)
+  if (!again) {
+    const places = await cf(env, 'GET', 'gateway/locations') ?? []
+    const used = new Set(devices.map(d => d.location))
+    let location = `${PREFIX} ${name}`
+    for (let n = 2; used.has(location); n++) location = `${PREFIX} ${name} ${n}`
+    let body = place({ location, kind, home_ip: ip })
+    // One we made but never saved, because the connection dropped.
+    const left = places.find(l => l.name === location)
+    const make = () => left ? cf(env, 'PUT', `gateway/locations/${left.id}`, body) : cf(env, 'POST', 'gateway/locations', body)
+    let made
+    try { made = await make() } catch (e) {
+      // Cloudflare may refuse a home address it can't verify. The router's own addresses work without it.
+      if (!ip || e.status < 400 || e.status >= 500 || [401, 403, 429].includes(e.status)) throw e
+      body = place({ location, kind })
+      made = await make()
+    }
+    await save(env, { ...describe({ ...body, ...made }), name, kind, request, created: Date.now() })
+  }
   await applyRules(env)
-  return device
+  return env.DB.prepare('SELECT * FROM devices WHERE request IS ?1 ORDER BY created DESC LIMIT 1').bind(request ?? null).first()
+}
+
+export async function moveHome(env, device, ip) {
+  if (device.home_ip === ip) return
+  const next = { ...device, home_ip: ip }
+  const body = place(next)
+  const made = await cf(env, 'PUT', `gateway/locations/${device.id}`, body)
+  await save(env, { ...next, ipv4: describe({ ...body, ...made }).ipv4 ?? device.ipv4 })
 }
 
 export async function removeDevice(env, id) {
@@ -170,18 +232,45 @@ export async function removeDevice(env, id) {
     await applyRules(env)
     await cf(env, 'DELETE', `gateway/locations/${id}`).catch(e => { if (e.status !== 404) throw e })
   } catch (e) {
-    await env.DB.prepare('INSERT OR IGNORE INTO devices VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(...Object.values(device)).run()
+    await save(env, device)
     throw e
   }
   await env.DB.prepare('DELETE FROM custom WHERE device = ?').bind(id).run()
 }
 
-// Also finds anything left behind by an earlier install. Works in pieces, like syncLists.
+// Looks for an earlier install, so its devices don't quietly lose their blocking.
+export async function findEarlier(env) {
+  const [rules, places] = await Promise.all([cf(env, 'GET', 'gateway/rules'), cf(env, 'GET', 'gateway/locations')])
+  const devices = (places ?? []).filter(l => l.name?.startsWith(`${PREFIX} `)).map(l => l.name.slice(PREFIX.length + 1))
+  return devices.length || rules?.some(r => r.name?.startsWith(`${PREFIX}: `)) ? { devices } : null
+}
+
+export async function takeOver(env) {
+  const [rules, places, lists] = await Promise.all(['rules', 'locations', 'lists'].map(k => cf(env, 'GET', `gateway/${k}`)))
+  for (const l of (places ?? []).filter(l => l.name?.startsWith(`${PREFIX} `))) {
+    if (await env.DB.prepare('SELECT 1 FROM devices WHERE id = ?').bind(l.id).first()) continue
+    const router = l.endpoints?.ipv4?.enabled || l.endpoints?.ipv6?.enabled
+    await save(env, { ...describe(l), name: l.name.slice(PREFIX.length + 1), kind: router ? 'router' : 'other', created: Date.now() })
+  }
+  // Keep the old lists blocking until the new ones are in.
+  const old = (lists ?? []).filter(l => LIST.test(l.name))
+  if (old.length) {
+    await env.DB.batch(old.map(l => env.DB.prepare("INSERT OR IGNORE INTO slots VALUES (?, ?, '')").bind(Number(l.name.match(LIST)[1]) - 1, l.id)))
+  }
+  const description = signature(await installId(env))
+  for (const { id, name, action, precedence, enabled, filters, traffic } of (rules ?? []).filter(r => r.name?.startsWith(`${PREFIX}: `))) {
+    await cf(env, 'PUT', `gateway/rules/${id}`, { name, action, precedence, enabled, filters, traffic, description })
+  }
+  await applyRules(env)
+}
+
+// Works in pieces, like syncLists.
 export const uninstall = env => withLock(env, async () => {
+  await ourRules(env)
   await unset(env, 'choice')
   let budget = 30, left = 0
   const devices = new Set((await env.DB.prepare('SELECT id FROM devices').all()).results.map(d => d.id))
-  const ours = { rules: r => r.name.startsWith(`${PREFIX}: `), lists: l => /^CloudNope \d{3}$/.test(l.name), locations: l => devices.has(l.id) }
+  const ours = { rules: r => r.name.startsWith(`${PREFIX}: `), lists: l => LIST.test(l.name), locations: l => devices.has(l.id) }
   for (const kind of ['rules', 'lists', 'locations']) {
     const found = (await cf(env, 'GET', `gateway/${kind}`) ?? []).filter(ours[kind])
     for (const item of found.slice(0, budget)) await cf(env, 'DELETE', `gateway/${kind}/${item.id}`)
@@ -190,6 +279,6 @@ export const uninstall = env => withLock(env, async () => {
     if (left) return { left }
   }
   await env.DB.batch(['devices', 'slots', 'custom', 'log', 'hours'].map(t => env.DB.prepare(`DELETE FROM ${t}`)))
-  await env.DB.prepare("DELETE FROM settings WHERE key NOT IN ('access', 'account', 'lock')").run()
+  await env.DB.prepare("DELETE FROM settings WHERE key NOT IN ('access', 'account', 'lock', 'install')").run()
   return { left: 0 }
 })

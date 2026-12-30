@@ -28,12 +28,15 @@ You need a GitHub or GitLab account, because the button puts your own copy there
 
 - **It blocks whole domains.** Ads served from the same place as the content, like YouTube's, still get through.
 - **History runs a few minutes behind.** Cloudflare may sample very busy accounts.
+- **Whole home on a router:** use encrypted DNS or the IPv6 address if your router takes them. With plain IPv4 DNS, blocking stops when your provider changes your address, until you update it at home. The dashboard notices and walks you through it.
 - **Your existing Gateway setup is safe.** CloudNope's rules only apply to devices you add here.
 - **Sign-in is handled by Cloudflare Access.** Nothing is served without it.
 
 ## Update or remove
 
-**Update:** open your copy on GitHub and pull in the changes from this repo. Cloudflare redeploys it.
+**Update:** the dashboard tells you when there's a new version. Tap Update and it takes you to the button in your GitHub copy. Your settings stay. Blocklists update by themselves.
+
+**Reinstall:** just install again. CloudNope finds your old devices and offers to take them over.
 
 **Remove:** turn CloudNope off on each device, then choose Settings, Remove everything. After that, delete the Worker.
 

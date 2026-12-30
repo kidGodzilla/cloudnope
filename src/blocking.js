@@ -275,6 +275,7 @@ export async function addDevice(env, { name, kind, ip, request }) {
       body = place({ location, kind })
       made = await make()
     }
+    if (devices.length) await unset(env, 'needsPlan')
     await save(env, { ...describe({ ...body, ...made }), name, kind, request, created: Date.now() })
   }
   await applyRules(env)
@@ -315,7 +316,7 @@ export async function takeOver(env) {
   for (const l of (places ?? []).filter(l => l.name?.startsWith(`${PREFIX} `))) {
     if (await env.DB.prepare('SELECT 1 FROM devices WHERE id = ?').bind(l.id).first()) continue
     const router = l.endpoints?.ipv4?.enabled || l.endpoints?.ipv6?.enabled
-    await save(env, { ...describe(l), name: l.name.slice(PREFIX.length + 1), kind: router ? 'router' : 'other', created: Date.now() })
+    await save(env, { ...describe(l), name: l.name.slice(PREFIX.length + 1), kind: router ? 'router' : 'person', created: Date.now() })
   }
   // Keep the old lists blocking until the new ones are in.
   const old = (lists ?? []).filter(l => LIST.test(l.name))

@@ -12,7 +12,8 @@ import { updateLinks } from './update.js'
 import { version } from '../package.json'
 
 const LATEST = 'https://raw.githubusercontent.com/kidGodzilla/cloudnope/main/package.json'
-const KINDS = ['iphone', 'mac', 'android', 'windows', 'browser', 'router']
+// Everything but 'router' is a person, whose devices all share one address. Older versions stored the device type.
+const KINDS = ['person', 'iphone', 'mac', 'android', 'windows', 'browser', 'router']
 const SAFE = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex',
 }
@@ -59,9 +60,15 @@ async function checkVersion(env) {
   if (/^\d+\.\d+\.\d+$/.test(latest)) await set(env, 'latest', latest)
 }
 
+const cleanName = text => {
+  const name = String(text ?? '').replace(/[^\p{L}\p{N} '’()._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40)
+  if (!name) throw new Problem('input', 'Enter a name.')
+  return name
+}
+
 const findDevice = async (env, id) => {
   const device = await env.DB.prepare('SELECT * FROM devices WHERE id = ?').bind(id ?? '').first()
-  if (!device) throw new Problem('input', 'That device no longer exists.', 404)
+  if (!device) throw new Problem('input', 'That one no longer exists.', 404)
   return device
 }
 
@@ -127,11 +134,17 @@ const actions = {
   planned: env => unset(env, 'needsPlan'),
   celebrated: env => set(env, 'celebrated', true),
   'device/add': async (env, body) => {
-    const name = String(body.name ?? '').replace(/[^\p{L}\p{N} '’()._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40)
-    if (!name) throw new Problem('input', 'Give the device a name.')
+    const name = cleanName(body.name)
     if (!KINDS.includes(body.kind)) throw new Problem('input', 'Pick a device type.')
     const ip = body.kind === 'router' && body.ip ? cleanIp(body.ip) : null
     return addDevice(env, { name, kind: body.kind, ip, request: typeof body.request === 'string' ? body.request.slice(0, 40) : null })
+  },
+  'device/rename': async (env, body) => {
+    const device = await findDevice(env, body.id), name = cleanName(body.name)
+    const taken = await env.DB.prepare('SELECT 1 FROM devices WHERE id <> ? AND lower(name) = lower(?)').bind(device.id, name).first()
+    if (taken) throw new Problem('input', `${name} is already here.`)
+    // The name in Cloudflare stays, because it is how history is matched.
+    await env.DB.prepare("UPDATE devices SET name = ?, kind = CASE kind WHEN 'router' THEN kind ELSE 'person' END WHERE id = ?").bind(name, device.id).run()
   },
   'device/home': async (env, body, request) => {
     const device = await findDevice(env, body.id)
@@ -206,7 +219,7 @@ async function handle(request, env) {
       const device = await findDevice(env, url.searchParams.get('id'))
       const qr = qrcode(0, 'M')
       const kind = url.searchParams.get('kind')
-      qr.addData(`${url.origin}/setup#device=${device.id}${KINDS.includes(kind) && kind !== device.kind ? `&kind=${kind}` : ''}`)
+      qr.addData(`${url.origin}/setup#device=${device.id}${KINDS.includes(kind) ? `&kind=${kind}` : ''}`)
       qr.make()
       return new Response(qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true }), { headers: { ...SAFE, 'Content-Type': 'image/svg+xml' } })
     }

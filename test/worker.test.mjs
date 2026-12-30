@@ -523,3 +523,27 @@ test('adds the device once a plan is picked, and says when all three addresses a
   assert.equal((await m.post('device/add', { name: 'Home', kind: 'router', ip: '203.0.113.7' })).code, 'full')
   assert.equal((await m.state()).devices.length, 2)
 })
+
+test('one person covers many devices, and can be renamed without losing anything', async () => {
+  const m = await ready()
+  const d = await m.post('device/add', { name: 'M5 MacBook Pro', kind: 'mac' })
+  const kids = await m.post('device/add', { name: 'Kids', kind: 'person' }), rule = m.rule('ads and trackers').traffic
+  assert.equal((await m.post('device/rename', { id: d.id, name: 'kids' })).code, 'input')
+  assert.equal((await m.post('device/rename', { id: d.id, name: ' ' })).code, 'input')
+  await m.post('device/rename', { id: d.id, name: 'James' })
+  const james = (await m.state()).devices.find(x => x.id === d.id)
+  assert.deepEqual([james.name, james.kind, james.host, james.location], ['James', 'person', d.host, d.location])
+  assert.equal(m.rule('ads and trackers').traffic, rule)
+  // History still finds its way to the new name.
+  await m.d1.prepare('UPDATE devices SET created = ?').bind(Date.now() - 3600000).run()
+  m.addTraffic(d.location, 30)
+  await m.post('refresh')
+  const s = await m.state()
+  assert.ok(s.devices.find(x => x.id === d.id).last_seen)
+  assert.equal(s.devices.find(x => x.id === kids.id).last_seen, null)
+  assert.match(await (await m.get(`/profile?id=${d.id}`)).text(), /CloudNope \(James\)/)
+  // The home keeps its type, because its setup differs.
+  const home = await m.post('device/add', { name: 'Home', kind: 'router' })
+  await m.post('device/rename', { id: home.id, name: 'Flat' })
+  assert.deepEqual((await m.state()).devices.filter(x => x.kind === 'router').map(x => x.name), ['Flat'])
+})

@@ -10,7 +10,7 @@
 
 1. **[Create your token](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22teams%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_analytics%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&name=CloudNope).** The permissions are filled in. Copy the token.
 2. **Click Deploy to Cloudflare** above. Paste the token and your email.
-3. **Open your dashboard.** When the build finishes, its link is at the end of the log. It locks itself to your email, loads a blocklist and walks you through your first device.
+3. **Open your dashboard.** When the build finishes, its link is at the end of the log. It locks itself to your email, loads a blocklist and helps you set up your first device.
 
 Setting up another device later? Open `/setup` at your address on that device.
 
@@ -28,26 +28,26 @@ git clone https://github.com/kidGodzilla/cloudnope && cd cloudnope && npm instal
 
 - Blocking on iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router
 - Known phishing, malware and scam sites blocked too, from Cloudflare's own list. Turn it off in Settings
-- What every device looked up, and what got a nope
-- One-tap allow or block, for everything or one device
+- What everyone's devices looked up, and what got a nope
+- One-tap allow or block, for everyone or one person
 - Pause for a few minutes. It wakes up by itself
 - 30 days of history, and blocklists that update daily
 
 ## Good to know
 
-- **Cloudflare's Free plan has room for 3 addresses.** Each gets its own name and history. More devices can share one, or count your whole home as one.
+- **Cloudflare's Free plan has room for 3 names.** Use them for people, or one for your whole home. Each covers any number of devices. History shows the person, not which device, because Cloudflare's logs don't say.
 - **Tailscale on a Mac needs one extra command.** Setup gives it to you, and your Tailscale names keep working.
 - **It blocks whole domains.** Ads served from the same place as the content, like YouTube's, still get through.
 - **History runs a few minutes behind.** Cloudflare may sample very busy accounts.
 - **Whole home on a router:** use encrypted DNS or the IPv6 address if your router takes them. With plain IPv4 DNS, blocking stops when your provider changes your address, until you update it at home. The dashboard notices and walks you through it.
-- **Your existing Gateway setup is safe.** CloudNope's rules only apply to devices you add here.
+- **Your existing Gateway setup is safe.** CloudNope's rules only apply to people you add here.
 - **Sign-in is handled by Cloudflare Access.** Nothing is served without it.
 
 ## Update or remove
 
 **Update:** the dashboard tells you when there's a new version. Tap Update and commit the updater it offers to your GitHub copy. From then on, updating is one button. Your settings stay. Blocklists update by themselves. Installed from a terminal? Run `git pull && npm install && npm run setup`.
 
-**Reinstall:** just install again. CloudNope finds your old devices and offers to take them over.
+**Reinstall:** just install again. CloudNope finds everyone you'd set up and offers to take them over.
 
 **Remove:** turn CloudNope off on each device, then choose Settings, Remove everything. After that, delete the Worker.
 

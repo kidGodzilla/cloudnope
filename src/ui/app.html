@@ -135,7 +135,6 @@ const app = document.getElementById('app')
 const TOKEN = 'https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=' + encodeURIComponent(JSON.stringify([
   { key: 'teams', type: 'edit' }, { key: 'account_analytics', type: 'read' }, { key: 'account_settings', type: 'read' }])) + '&name=CloudNope'
 const KINDS = { iphone: 'iPhone or iPad', mac: 'Mac', android: 'Android', windows: 'Windows', browser: 'One browser', router: 'Whole home' }
-const label = kind => KINDS[kind] ?? 'Device'
 
 // Domain and device names come from outside, so they are only ever added as text.
 function h(tag, props, ...kids) {
@@ -261,7 +260,7 @@ function listCards(chosen, pick) {
 function meetEarlier() {
   const names = S.earlier.devices
   step('meh', h('h1', {}, 'I’ve been here before'),
-    h('p', {}, names.length ? `This account already has CloudNope devices: ${names.join(', ')}. I can take them over and keep them blocking.` : 'This account already has a CloudNope setup. I can take it over.'),
+    h('p', {}, names.length ? `This account already has CloudNope set up for: ${names.join(', ')}. I can take over and keep the blocking going.` : 'This account already has a CloudNope setup. I can take it over.'),
     h('p', { class: 'soft' }, 'Is another CloudNope still running? It will stop making changes, so delete it afterwards. Your own allow and block rules start fresh.'),
     btn('Take over', act(async () => { await api('takeover', {}); await load(); chooseList() }), 'main big'))
 }
@@ -299,65 +298,88 @@ async function fillLists() {
   setTimeout(() => clearInterval(tick), stop ? 0 : 4000)
 }
 
-function addDevice(kind = guess()) {
-  clearInterval(timer)
-  const usual = { iphone: /iPad/.test(navigator.userAgent) ? 'iPad' : 'iPhone', mac: 'Mac', android: 'Android phone', windows: 'Windows PC', browser: 'Browser', router: 'Home' }[kind]
-  const name = h('input', { id: 'name', maxlength: 40, value: usual, autocomplete: 'off' })
+// An address belongs to a person, and all their devices use it. The Free plan has room for three.
+const people = () => S.devices.filter(d => d.kind !== 'router')
+const leave = () => btn(S.onboarded ? 'Back to dashboard' : 'Skip for now', finish, 'plain')
+
+function adder(body) {
   const request = crypto.randomUUID?.() ?? String(Math.random())
-  const ip = kind === 'router' && h('input', { id: 'ip', value: S.ip, placeholder: '203.0.113.7', inputmode: 'decimal', autocomplete: 'off' })
-  step('happy', h('h1', {}, 'What are we protecting?'),
-    h('div', { class: 'pick kinds' }, Object.entries(KINDS).map(([k, label]) => btn(label, () => addDevice(k), '', { 'aria-pressed': String(k === kind) }))),
-    h('div', { class: 'wide stack' }, h('label', {}, 'Name', name),
-      ip && h('label', {}, 'Your home’s public IPv4 address', ip, h('small', { class: 'soft' }, 'Everything at home shows up as one device. Not sure? Leave this as it is.'))),
-    btn('Add it', act(async () => {
-      const same = S.devices.find(d => d.kind === kind && d.name === name.value.trim())
-      if (same) { toast(`${same.name} is already added. Here are its steps.`); return showDevice(same.id) }
-      const add = async () => {
-        const d = await api('device/add', { kind, name: name.value, ip: ip ? ip.value : undefined, request })
-        await load()
-        showDevice(d.id)
-      }
-      try { await add() } catch (e) {
-        if (e.code === 'full') share(kind)
-        else if (e.code === 'plan') pickPlan(add, kind)
-        else throw e
-      }
-    }), 'main big'),
-    btn(S.onboarded ? 'Back to dashboard' : 'Skip for now', finish, 'plain'))
+  return act(async () => {
+    const add = async () => {
+      const d = await api('device/add', { ...body(), request })
+      await load()
+      if (d.kind === 'router') showDevice(d.id); else pickKind(d)
+    }
+    try { await add() } catch (e) {
+      if (e.code === 'full') full()
+      else if (e.code === 'plan') pickPlan(add)
+      else throw e
+    }
+  })
 }
 
-// Cloudflare refuses a second device until the account has a Zero Trust plan. Free is enough.
+function addDevice(someoneNew = !people().length) {
+  clearInterval(timer)
+  const home = !S.devices.some(d => d.kind === 'router') && btn('Cover my whole home through the router', addHome, 'plain')
+  if (!someoneNew) {
+    return step('happy', h('h1', {}, 'Who’s this for?'),
+      h('div', { class: 'pick kinds' }, people().map(d => btn(d.name, () => pickKind(d))), btn('Someone new', () => addDevice(true))), home, leave())
+  }
+  const add = adder(() => ({ kind: 'person', name: name.value }))
+  const next = btn('Next', e => {
+    const same = people().find(d => d.name.toLowerCase() === name.value.trim().toLowerCase())
+    return same ? pickKind(same) : add(e)
+  }, 'main big')
+  const name = h('input', { id: 'name', maxlength: 40, placeholder: 'Your name', autocomplete: 'off', onkeydown: e => e.key === 'Enter' && next.click() })
+  step('happy', h('h1', {}, 'Who’s this for?'),
+    h('div', { class: 'wide stack' }, h('label', {}, 'Name', name, h('small', { class: 'soft' }, 'All their devices use this name, so you only add them once.'))), next, home, leave())
+}
+
+function addHome() {
+  const name = h('input', { id: 'name', maxlength: 40, value: 'Home', autocomplete: 'off' })
+  const ip = h('input', { id: 'ip', value: S.ip, placeholder: '203.0.113.7', inputmode: 'decimal', autocomplete: 'off' })
+  step('happy', h('h1', {}, 'Cover your whole home'), h('div', { class: 'wide stack' }, h('label', {}, 'Name', name),
+    h('label', {}, 'Your home’s public IPv4 address', ip, h('small', { class: 'soft' }, 'Everything at home shows up under this name. Not sure about the address? Leave it as it is.'))),
+  btn('Add it', adder(() => ({ kind: 'router', name: name.value, ip: ip.value })), 'main big'), btn('Back', () => addDevice(), 'plain'))
+}
+
+function pickKind(d) {
+  clearInterval(timer)
+  const mine = guess(), go = k => () => showDevice(d.id, k)
+  const here = { iphone: /iPhone/.test(navigator.userAgent) ? 'This iPhone' : 'This iPad', mac: 'This Mac', android: 'This Android', windows: 'This PC', browser: 'This browser' }[mine]
+  step('happy', h('h1', {}, `What’s ${d.name} using?`), btn(here, go(mine), 'main big'), h('p', { class: 'soft' }, 'Or set up another one:'),
+    h('div', { class: 'pick kinds' }, Object.entries(KINDS).filter(([k]) => k !== mine && k !== 'router').map(([k, text]) => btn(text, go(k)))), leave())
+}
+
+// Cloudflare refuses a second address until the account has a Zero Trust plan. Free is enough.
 const planSteps = () => h('div', { class: 'card wide' }, h('ol', { class: 'how' },
   h('li', {}, h('div', {}, link('Open Zero Trust settings', 'https://dash.cloudflare.com/?to=/:account/one/settings', 'btn main'))),
   h('li', {}, 'Scroll to Cloudflare One plan and press Choose plan.'),
   h('li', {}, 'Under Zero Trust Free, press Select plan. Check that the total is $0, then confirm. It may ask for a payment method.')))
 
-function pickPlan(add, kind) {
+function pickPlan(add) {
   clearInterval(timer)
   const again = act(async () => {
     try { await add() } catch (e) {
-      if (e.code === 'full') return share(kind)
+      if (e.code === 'full') return full()
       if (e.code !== 'plan') throw e
       note.textContent = 'Cloudflare still says no. A new plan can take a few minutes.'
     }
   })
-  const note = h('p', { role: 'status', class: 'soft' }, S.devices.length ? 'The devices you have still work.' : '')
-  step('meh', h('h1', {}, 'Pick the Free plan first'), h('p', {}, 'Cloudflare won’t add this device until you do. It costs nothing.'), planSteps(), note,
-    btn('Try again', again, 'main big'), S.devices.length > 0 && btn('Share an address instead', () => share(kind), 'plain'), btn(S.onboarded ? 'Back to dashboard' : 'Skip for now', finish, 'plain'))
+  const note = h('p', { role: 'status', class: 'soft' }, S.devices.length ? 'Everyone already here stays protected.' : '')
+  step('meh', h('h1', {}, 'Pick the Free plan first'), h('p', {}, 'Cloudflare needs it before you can add this one. It costs nothing.'), planSteps(), note,
+    btn('Try again', again, 'main big'), people().length > 0 && btn('Use a name that’s already here', () => addDevice(false), 'plain'), leave())
 }
 
-function firstPlan(next) {
-  step('happy', h('h1', {}, 'You’re in. Pick the Free plan.'), h('p', {}, 'Cloudflare needs this before it allows more than one device. It costs nothing.'), planSteps(),
-    btn('Done, carry on', act(async () => { await api('planned', {}); S.needsPlan = false; next() }), 'main big'), btn('Later', next, 'plain'))
-}
-
-// The Free plan has room for three addresses, but any number of devices can use one.
-function share(kind) {
+function full() {
   clearInterval(timer)
-  step('happy', h('h1', {}, 'Share an address'), h('p', {}, S.devices.length ? 'Cloudflare’s Free plan has room for 3 addresses. This device can use one you already have. Blocking works the same, but history shows both under one name.' : 'Cloudflare’s Free plan has room for 3 addresses, and this account already uses them. Remove one in Zero Trust, under Resolvers & Proxies, then try again.'),
-    S.devices.length > 0 && h('div', { class: 'pick kinds' }, S.devices.filter(d => d.kind !== 'router' && kind !== 'router').map(d => btn(`Share with ${d.name}`, () => showDevice(d.id, kind)))),
-    kind === 'router' && S.devices.length > 0 && h('p', {}, 'A router needs its own address. Remove a device you don’t need, then add your home again.'),
-    btn('Back', () => addDevice(kind), 'plain'))
+  step('meh', h('h1', {}, 'All 3 names are taken'), h('p', {}, S.devices.length ? 'That’s the limit on Cloudflare’s Free plan. Any number of devices can share a name you already have, or you can remove one from the dashboard.'
+    : 'That’s the limit on Cloudflare’s Free plan, and this account already uses them. Remove one in Zero Trust, under Resolvers & Proxies, then try again.'),
+  people().length > 0 && h('div', { class: 'pick kinds' }, people().map(d => btn(`Use ${d.name}`, () => pickKind(d)))), leave())
+}
+
+const planSheet = () => {
+  const d = sheet('Pick Cloudflare’s Free plan', planSteps(), h('div', {}, btn('Done', act(async () => { await api('planned', {}); await load(); d.close(); refresh() }))))
 }
 
 const copyable = (text, tag = 'b') => h('div', { class: 'copy' }, h(tag, {}, text), btn('Copy', async e => {
@@ -374,7 +396,7 @@ const tailscale = () => h('details', {}, h('summary', {}, 'Using Tailscale?'),
   h('p', {}, 'Tailscale answers lookups before CloudNope can. After installing the profile, paste this into Terminal. Ads get blocked, and your Tailscale names keep working.'), command(TAILSCALE_ON),
   h('p', { style: 'margin-top:12px' }, 'To undo it:'), command(TAILSCALE_OFF))
 
-function instructions(device, kind = device.kind) {
+function instructions(device, kind) {
   const d = { ...device, kind }
   const doh = `https://${d.host}/dns-query`, here = guess() === d.kind, li = (...k) => h('li', {}, ...k)
   const get = h('a', { class: 'btn main', href: `/profile?id=${encodeURIComponent(d.id)}` }, 'Download profile')
@@ -389,7 +411,6 @@ function instructions(device, kind = device.kind) {
       li('If it offers encrypted DNS (DoT or DNS over TLS), use this and skip the next step.', copyable(d.host)),
       li('Otherwise, replace its DNS servers. If it has room for IPv6 DNS, use this one:', d.ipv6 && copyable(d.ipv6), d.ipv4 && [h('p', { style: 'margin-top:12px' }, 'Only IPv4? Use these. If your provider changes your address, open CloudNope at home and tap Update.'), d.ipv4.split(', ').map(copyable)]),
       li('Save, then restart the router.')],
-    other: () => [li('This device came from an earlier setup, so it should already work.'), li('To set it up again on Apple devices:', h('div', {}, get)), li('On Android, use this as Private DNS:', copyable(d.host)), li('In a browser, use this as secure DNS:', copyable(doh))],
   }[d.kind]())
   return d.kind === 'mac' ? [steps, tailscale()] : steps
 }
@@ -397,13 +418,18 @@ function instructions(device, kind = device.kind) {
 function showDevice(id, kind) {
   clearInterval(timer)
   const d = S.devices.find(x => x.id === id)
-  if (!d) { toast('That device no longer exists.'); return finish() }
-  const shared = kind && kind !== d.kind
-  const seen = shared ? h('p', { class: 'soft' }, `It uses the same address as ${d.name}, so history shows both as ${d.name}.`) : h('p', { class: d.last_seen ? '' : 'soft wait', role: 'status' }, d.last_seen ? `We can see ${d.name}.` : `Listening for ${d.name}. The first lookups can take a few minutes to show up.`)
-  step(d.last_seen || shared ? 'happy' : 'meh', h('h1', {}, shared ? `Set up your ${KINDS[kind]}`.replace('your One', 'your') : `Set up ${d.name}`), h('div', { class: 'card wide' }, instructions(d, kind)), seen,
-    h('div', { class: 'row', style: 'justify-content:center' }, btn('Test this device', act(testHere), 'main big'), btn(S.onboarded ? 'Done' : 'Go to my dashboard', finish, 'big')),
-    btn('Add another device', () => addDevice(), 'plain'))
-  if (d.last_seen || shared) return
+  if (!d) { toast('That one no longer exists.'); return finish() }
+  const home = d.kind === 'router'
+  if (!home && (!KINDS[kind] || kind === 'router')) return pickKind(d)
+  const seen = h('p', { class: d.last_seen ? 'soft' : 'soft wait', role: 'status' }, !d.last_seen ? `Listening for ${d.name}. The first lookups can take a few minutes to show up.`
+    : home ? `We can see ${d.name}.` : `Shows up in history as ${d.name}, with their other devices.`)
+  // The test only says something about the device it runs on.
+  const away = ['iphone', 'android'].includes(kind) && kind !== guess()
+  const noun = { iphone: 'iPhone or iPad', mac: 'Mac', android: 'Android', windows: 'Windows PC', browser: 'browser' }[kind]
+  step(d.last_seen ? 'happy' : 'meh', h('h1', {}, home ? `Set up ${d.name}` : `Set up the ${noun}`), !home && h('p', {}, `For ${d.name}`), h('div', { class: 'card wide' }, instructions(d, home ? 'router' : kind)), seen,
+    h('div', { class: 'row', style: 'justify-content:center' }, !away && btn('Test this device', act(testHere), 'main big'), btn(S.onboarded ? 'Done' : 'Go to my dashboard', finish, 'big')),
+    btn('Set up another device', () => home ? addDevice() : pickKind(d), 'plain'))
+  if (d.last_seen) return
   timer = setInterval(async () => {
     if (document.hidden) return
     try { await api('refresh', {}); await load() } catch { return }
@@ -479,7 +505,7 @@ function logRow(r) {
   const device = S.devices.find(d => d.id === r.device), rule = S.custom.find(c => c.domain === r.domain && !c.device)
   const change = setRule(r.domain, r.blocked ? 'allow' : 'block'), danger = r.blocked && r.policy === 'CloudNope: dangerous sites'
   return h('li', {}, r.blocked ? h('span', { class: 'tag' }, 'NOPE') : h('span', { class: 'ok' }, 'Allowed'),
-    h('div', { class: 'name' }, r.domain, h('small', {}, `${danger ? 'Blocked as dangerous, ' : ''}${device?.name ?? 'Removed device'}, ${when(r.minute * 60000)}${r.count > 1 ? `, ${n(r.count)} times` : ''}`)),
+    h('div', { class: 'name' }, r.domain, h('small', {}, `${danger ? 'Blocked as dangerous, ' : ''}${device?.name ?? 'Removed'}, ${when(r.minute * 60000)}${r.count > 1 ? `, ${n(r.count)} times` : ''}`)),
     rule ? h('small', { class: 'soft' }, rule.action === 'allow' ? 'Always allowed' : 'Always blocked') : danger ? twice('Allow', 'Sure?', change, 'small', r.domain)
       : btn(r.blocked ? 'Allow' : 'Block', act(change), 'small', { 'aria-label': `${r.blocked ? 'Allow' : 'Block'} ${r.domain}` }))
 }
@@ -518,11 +544,13 @@ function dashboard() {
     h('main', { class: 'sheet' },
       S.problems.map(p => h('div', { class: 'err' }, withLinks(p))),
       homeBanner(),
+      S.needsPlan && h('div', { class: 'card row' }, h('div', { style: 'flex:1 1 260px' }, h('h2', {}, 'Pick Cloudflare’s Free plan'), h('p', { class: 'soft' }, 'Cloudflare asks for one, and you need it to add a second person. It costs nothing.')), btn('Show me', planSheet, 'main')),
+      S.devices.filter(d => !['person', 'router', 'other'].includes(d.kind)).slice(0, 1).map(d => h('div', { class: 'card row' }, h('div', { style: 'flex:1 1 260px' }, h('h2', {}, `Whose is ${d.name}?`), h('p', { class: 'soft' }, 'Name it after a person and all their devices can share it. History and rules stay.')), btn('Name it', () => deviceSheet(d), 'main'))),
       S.latest && h('div', { class: 'card row' }, h('h2', {}, `Version ${S.latest} is ready`), btn('Update', updateSteps, 'main push')),
       !S.choice && h('div', { class: 'card row' }, h('h2', {}, 'No blocklist yet'), btn('Pick one', () => chooseList(), 'main push')),
       loading && h('div', { class: 'card row' }, h('div', {}, h('h2', {}, `Loading blocklist: ${Math.round(100 * S.lists.done / S.lists.total)}%`), h('p', { class: 'soft' }, 'It carries on by itself.')), btn('Watch', fillLists, 'push')),
-      h('section', { class: 'stack' }, h('h2', {}, 'Devices'), h('div', { class: 'devices' },
-        S.devices.map(d => { const x = totals(d.id); return btn([h('h3', {}, d.name), h('span', {}, x.all ? nopes(x.blocked) : label(d.kind)), h('small', { class: 'soft' }, d.last_seen ? `Seen ${ago(d.last_seen)}` : 'Not seen yet')], () => deviceSheet(d)) }),
+      h('section', { class: 'stack' }, h('h2', {}, 'Who’s covered'), h('div', { class: 'devices' },
+        S.devices.map(d => { const x = totals(d.id); return btn([h('h3', {}, d.name), h('span', {}, x.all ? nopes(x.blocked) : d.kind === 'router' ? 'Whole home' : 'All their devices'), h('small', { class: 'soft' }, d.last_seen ? `Seen ${ago(d.last_seen)}` : 'Not seen yet')], () => deviceSheet(d)) }),
         btn('Add a device', () => addDevice(), 'add'))),
       h('div', { class: 'cols' },
         h('section', { class: 'card' }, h('h2', {}, 'Last 24 hours'), h('p', { class: 'soft' }, h('span', { class: 'key' }, 'Red'), ' was blocked.'), chart()),
@@ -530,7 +558,7 @@ function dashboard() {
       h('section', { class: 'card' },
         h('div', { class: 'row' }, h('h2', {}, 'What’s been asking'), S.ingestedAt && h('small', { class: 'soft push' }, `Updated ${ago(S.ingestedAt)}`)),
         h('div', { class: 'row', style: 'margin-top:14px' }, h('div', { class: 'seg' }, seg('All', ''), seg('Blocked', 'blocked'), seg('Allowed', 'allowed')),
-          h('select', { id: 'device', 'aria-label': 'Device', onchange: e => { view.device = e.target.value; loadLog() } }, h('option', { value: '' }, 'Every device'), S.devices.map(d => h('option', { value: d.id, selected: view.device === d.id }, d.name))),
+          h('select', { id: 'device', 'aria-label': 'Who', onchange: e => { view.device = e.target.value; loadLog() } }, h('option', { value: '' }, 'Everyone'), S.devices.map(d => h('option', { value: d.id, selected: view.device === d.id }, d.name))),
           h('input', { id: 'find', class: 'find', type: 'search', placeholder: 'Find a domain', 'aria-label': 'Find a domain', value: view.q, oninput: e => { clearTimeout(typing); view.q = e.target.value; typing = setTimeout(loadLog, 350) } })),
         h('ul', { class: 'list', id: 'log' }, h('li', { class: 'soft' }, 'Loading.')))))
   loadLog()
@@ -607,11 +635,16 @@ function updateSteps() {
 }
 
 function deviceSheet(d) {
+  const name = h('input', { id: 'rename', maxlength: 40, value: d.name, autocomplete: 'off' })
   const s = sheet(d.name, h('p', {}, d.last_seen ? `Last seen ${ago(d.last_seen)}.` : 'Not seen yet. Finish setting it up to start blocking.'),
-    h('div', { class: 'row' }, btn('Setup steps', () => { s.close(); showDevice(d.id) }, 'main'), btn('See its lookups', () => { view.device = d.id; s.close(); refresh(); document.getElementById('log').scrollIntoView({ block: 'center' }) })),
+    h('div', { class: 'row' }, btn(d.kind === 'router' ? 'Setup steps' : 'Set up a device', () => { s.close(); showDevice(d.id) }, 'main'), btn('See lookups', () => { view.device = d.id; s.close(); refresh(); document.getElementById('log').scrollIntoView({ block: 'center' }) })),
+    h('label', {}, 'Name', name), h('div', {}, btn('Rename', act(async () => {
+      await api('device/rename', { id: d.id, name: name.value })
+      await load(); s.close(); refresh(); toast('Renamed.')
+    }))),
     d.kind === 'router' && homeOptions(d, () => { s.close(); refresh() }),
-    h('p', { class: 'soft' }, 'Before removing it, turn off CloudNope on the device. Otherwise it may lose its internet connection.'),
-    h('div', {}, twice('Remove device', 'Yes, it’s turned off there', async () => { await api('device/remove', { id: d.id }); view.device = ''; await load(); s.close(); refresh() })))
+    h('p', { class: 'soft' }, (d.kind === 'router' ? 'Before removing this, take CloudNope’s addresses out of your router. Otherwise your home may lose its internet connection.' : 'Before removing this, turn off CloudNope on every device that uses it. Otherwise they may lose their internet connection.')),
+    h('div', {}, twice(`Remove ${d.name}`, 'Yes, it’s turned off everywhere', async () => { await api('device/remove', { id: d.id }); view.device = ''; await load(); s.close(); refresh() })))
 }
 
 function dangerSwitch() {
@@ -637,7 +670,7 @@ function dangerSwitch() {
 
 function settings() {
   const domain = h('input', { id: 'rule', placeholder: 'example.com', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false' })
-  const who = h('select', { id: 'who' }, h('option', { value: '' }, 'Every device'), S.devices.map(d => h('option', { value: d.id }, d.name)))
+  const who = h('select', { id: 'who' }, h('option', { value: '' }, 'Everyone'), S.devices.map(d => h('option', { value: d.id }, d.name)))
   const save = action => act(async () => { await api('custom', { domain: domain.value, action, device: who.value }); await load(); refresh(); settings() })
   const s = sheet('Settings',
     h('h3', {}, 'Blocklist'), listCards(S.choice, async key => {
@@ -648,7 +681,7 @@ function settings() {
     dangerSwitch(),
     h('h3', {}, 'Your own rules'), h('label', {}, 'Domain', domain), h('label', {}, 'For', who),
     h('div', { class: 'row' }, btn('Always block', save('block')), btn('Always allow', save('allow'))),
-    S.custom.length > 0 && h('ul', { class: 'list', style: 'margin:0' }, S.custom.map(c => h('li', {}, h('div', { class: 'name' }, c.domain, h('small', {}, `${c.action === 'allow' ? 'Always allowed' : 'Always blocked'}${c.device ? ` on ${S.devices.find(d => d.id === c.device)?.name}` : ''}`)),
+    S.custom.length > 0 && h('ul', { class: 'list', style: 'margin:0' }, S.custom.map(c => h('li', {}, h('div', { class: 'name' }, c.domain, h('small', {}, `${c.action === 'allow' ? 'Always allowed' : 'Always blocked'}${c.device ? ` for ${S.devices.find(d => d.id === c.device)?.name}` : ''}`)),
       btn('Remove', act(async () => { await api('custom', { domain: c.domain, device: c.device }); await load(); refresh(); settings() }), 'small', { 'aria-label': `Remove the rule for ${c.domain}` })))),
     h('h3', {}, 'New devices'), h('p', {}, 'On any new device, open this address and it shows you what to do.', copyable(`${location.host}/setup`)),
     h('p', { class: 'soft' }, 'Hard to remember? Save it in this browser and cloudnope.com/go opens your dashboard. The address isn’t sent to us.'),
@@ -663,14 +696,12 @@ function settings() {
     })))
 }
 
-let planLater = false
 async function start() {
   if (!BOOT.locked) return welcome()
   try { await load() } catch (e) { return step('meh', h('h1', {}, 'That didn’t load'), h('p', {}, e.message), btn('Try again', () => location.reload(), 'main big')) }
   const id = new URLSearchParams(location.hash.slice(1)).get('device')
   const kind = new URLSearchParams(location.hash.slice(1)).get('kind')
-  if (id && S.devices.some(d => d.id === id)) return showDevice(id, KINDS[kind] ? kind : undefined)
-  if (S.needsPlan && !S.onboarded && !planLater) return firstPlan(() => { planLater = true; start() })
+  if (id && S.devices.some(d => d.id === id)) return showDevice(id, kind)
   if (!S.choice) return S.earlier ? meetEarlier() : chooseList()
   if (location.pathname === '/setup') return addDevice()
   if (!S.onboarded && S.lists.done < S.lists.total) return fillLists()

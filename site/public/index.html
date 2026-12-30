@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CloudNope: Ads? Nope.</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#8fd3ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101c3d" media="(prefers-color-scheme: dark)">
+<meta name="description" content="A free ad blocker for all your devices. It runs in your own Cloudflare account.">
+<link rel="canonical" href="https://cloudnope.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CloudNope">
+<meta property="og:title" content="Ads? Nope.">
+<meta property="og:description" content="A free ad blocker for all your devices. It runs in your own Cloudflare account.">
+<meta property="og:url" content="https://cloudnope.com/">
+<meta property="og:image" content="https://cloudnope.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A grumpy cloud next to the words Ads? Nope.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="module" src="/home.js"></script>
+</head>
+<body>
+<header class="top"><a class="brand" href="/">CloudNope</a><a class="btn plain" id="dash" href="/link">Open my dashboard</a></header>
+<main>
+<section class="hero">
+  <div class="pitch">
+    <h1><span>Ads?</span> <span>Nope.</span></h1>
+    <p>A free ad blocker for all your devices. It runs in your own Cloudflare account, and your history never leaves it.</p>
+    <a class="btn main big" href="https://deploy.workers.cloudflare.com/?url=https://github.com/kidGodzilla/cloudnope">Deploy to Cloudflare</a>
+    <p class="fine">You’ll need <a href="#how">a token</a> first.</p>
+  </div>
+  <div class="demo" id="demo">
+    <svg class="mascot" viewBox="0 0 230 180" aria-hidden="true"><path class="body" d="M55 164a42 42 0 0 1-4-84 62 62 0 0 1 117-14 50 50 0 0 1 11 98z"/><path class="shade" d="M55 164a42 42 0 0 1-38-24c32 13 130 15 188-9a50 50 0 0 1-26 33z"/><g class="face meh"><path d="M78 92l24 8M152 92l-24 8" stroke-width="7"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M100 138q15-10 30 0" fill="none" stroke-width="6"/></g><g class="face happy"><path d="M86 113q9-13 18 0M126 113q9-13 18 0" fill="none" stroke-width="6"/><path d="M96 128q19 24 38 0z"/></g></svg>
+    <div class="window" role="group" aria-label="A pretend web page covered in ads">
+      <div class="address"><span>eggs.example</span></div>
+      <div class="page">
+        <h2>How to boil an egg</h2>
+        <ol><li>Boil water.</li><li>Add the egg.</li><li>Wait eight minutes.</li><li>Peel. Eat.</li></ol>
+        <p class="end">That was the whole recipe.</p>
+        <button type="button" class="ad a1" disabled>HOT DEALS on lukewarm kettles</button>
+        <button type="button" class="ad a2" disabled><small>Sponsored</small>Meet single socks in your area</button>
+        <button type="button" class="ad a3" disabled>Chickens hate this one trick</button>
+        <button type="button" class="ad a4" disabled><small>Sponsored</small>Is your spoon out of date?</button>
+        <button type="button" class="ad a5" disabled>Egg insurance. Before it’s too late.</button>
+        <button type="button" class="ad a6" disabled>You won a toaster!</button>
+      </div>
+    </div>
+    <button type="button" class="red big" id="all" hidden>Nope them all</button>
+    <button type="button" class="big" id="back" hidden>Bring the ads back</button>
+  </div>
+</section>
+<div class="sheet">
+  <section id="how">
+    <h2>Three steps</h2>
+    <ol class="steps">
+      <li><h3>Create your token</h3><p>The permissions are filled in. Copy the token.</p><a class="btn" href="https://dash.cloudflare.com/?to=/:account/api-tokens&amp;permissionGroupKeys=%5B%7B%22key%22%3A%22teams%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_analytics%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&amp;name=CloudNope">Create token</a></li>
+      <li><h3>Deploy</h3><p>Paste the token and your email. Your copy goes to your GitHub or GitLab account.</p><a class="btn main" href="https://deploy.workers.cloudflare.com/?url=https://github.com/kidGodzilla/cloudnope">Deploy to Cloudflare</a></li>
+      <li><h3>Add your devices</h3><p>Open your new address and follow along. On your next device, open <b>cloudnope.com/setup</b> and enter that address once.</p></li>
+    </ol>
+  </section>
+  <section class="get">
+    <div>
+      <h2>See who’s asking</h2>
+      <ul class="lines">
+        <li>Works on iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router</li>
+        <li>What every device looked up, and what got a nope</li>
+        <li>One-tap allow or block, for everything or one device</li>
+        <li>Pause for a few minutes. It wakes up by itself</li>
+        <li>30 days of history</li>
+        <li>Blocklists that update daily</li>
+      </ul>
+    </div>
+    <figure><img src="/dashboard.png" width="2400" height="1720" loading="lazy" alt="The CloudNope dashboard: nopes today, devices, a chart of the last 24 hours and the most blocked domains."><figcaption>Sample data.</figcaption></figure>
+  </section>
+  <section class="limits">
+    <h2>Good to know</h2>
+    <dl>
+      <div><dt>YouTube ads get through</dt><dd>CloudNope blocks whole domains. Ads served from the same place as the content still show.</dd></div>
+      <div><dt>Cloudflare asks for a payment method</dt><dd>Only if you’ve never used Zero Trust. Pick the Free plan. It costs nothing.</dd></div>
+      <div><dt>Your router may need a nudge</dt><dd>With plain IPv4 DNS, blocking stops when your home address changes, until you update it. Encrypted DNS and IPv6 avoid this.</dd></div>
+      <div><dt>You need a GitHub or GitLab account</dt><dd>The deploy button puts your own copy there.</dd></div>
+      <div><dt>History runs a few minutes behind</dt><dd>Cloudflare may sample very busy accounts.</dd></div>
+      <div><dt>Only you get in</dt><dd>Cloudflare Access locks the dashboard to your email.</dd></div>
+    </dl>
+  </section>
+</div>
+</main>
+<footer><a href="https://github.com/kidGodzilla/cloudnope">Source on GitHub</a><a href="/link">Saved dashboard address</a><p>Not affiliated with Cloudflare.</p></footer>
+<dialog class="boom" id="boom" aria-label="Nope"><strong>NOPE</strong><p>Now do that on every device you own.</p><button type="button" class="big">Lovely</button></dialog>
+</body>
+</html>

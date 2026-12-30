@@ -63,10 +63,17 @@ test('answers nothing without a valid sign-in', async () => {
 
 test('explains when Zero Trust is off', async () => {
   const m = await boot()
-  m.db.noZeroTrust = true
+  m.db.noZeroTrust = 'manual'
   assert.equal((await m.post('lock', {}, false)).code, 'zerotrust')
   m.db.noZeroTrust = false
   assert.equal((await m.post('lock', {}, false)).ok, true)
+})
+
+test('switches Zero Trust on by itself when Cloudflare allows it', async () => {
+  const m = await boot()
+  m.db.noZeroTrust = true
+  assert.equal((await m.post('lock', {}, false)).ok, true)
+  assert.equal(m.db.apps.length, 1)
 })
 
 test('loads the lists in pieces within the Free limits, and only updates what changed', async () => {

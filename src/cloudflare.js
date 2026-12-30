@@ -17,7 +17,8 @@ async function call(env, method, path, body) {
   const json = await res.json().catch(() => ({}))
   if (!res.ok || json.success === false || json.errors?.length) {
     const text = (json.errors ?? []).map(e => e.message).join('; ') || `HTTP ${res.status}`
-    throw new Problem(res.status === 401 ? 'token' : 'cloudflare', text, res.status)
+    const code = res.status === 401 ? 'token' : /not[_ ]enabled/i.test(text) ? 'zerotrust' : 'cloudflare'
+    throw new Problem(code, text, res.status)
   }
   return json
 }

@@ -14,12 +14,15 @@ export async function lockState(env) {
 
 async function team(env) {
   let org = null
-  try { org = await cf(env, 'GET', 'access/organizations') } catch (e) { if (e.status !== 404 && e.status !== 400) throw e }
+  try { org = await cf(env, 'GET', 'access/organizations') } catch (e) {
+    if (e.code !== 'zerotrust' && e.status !== 404 && e.status !== 400) throw e
+  }
   if (!org?.auth_domain) {
+    // Cloudflare picks a team name when we don't send one.
     try {
       org = await cf(env, 'POST', 'access/organizations', { name: 'CloudNope' })
     } catch (e) {
-      throw new Problem('zerotrust', e.message)
+      throw e.code === 'token' ? e : new Problem('zerotrust', e.message)
     }
   }
   if (!org?.auth_domain) throw new Problem('zerotrust', 'Zero Trust is not set up yet.')
@@ -34,7 +37,7 @@ export async function lock(env, host) {
 
   const domain = await team(env)
   try { await cf(env, 'GET', 'gateway') } catch (e) {
-    if (e.status === 401 || e.status === 403) throw e
+    if (e.code !== 'zerotrust' && (e.status === 401 || e.status === 403)) throw e
     await cf(env, 'POST', 'gateway').catch(err => { throw new Problem('zerotrust', err.message) })
   }
 

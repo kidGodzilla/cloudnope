@@ -32,10 +32,14 @@ export async function start({ account = null, host = '', email = 'sam@example.co
     const body = method === 'POST' || method === 'PUT' ? await request.json() : null
     if (db.fail && `${method} ${path}`.startsWith(db.fail)) return no(400, 'Pretend failure')
     if (path === 'accounts') return ok([{ id: 'acc' }])
+    // Word for word what a real account says, for everything until Zero Trust is on.
+    if (db.noZeroTrust && /^(access|gateway)/.test(path) && (db.noZeroTrust === 'manual' || `${method} ${path}` !== 'POST access/organizations')) {
+      return no(403, "access.api.error.not_enabled: Access is not enabled. Visit the Access dashboard at https://dash.cloudflare.com/ and click the 'Enable Access' button.")
+    }
     if (path === 'gateway') return ok({ id: 'gw' })
     if (path === 'graphql') return graphql(body)
     if (path === 'access/organizations') {
-      if (method === 'POST') { if (db.noZeroTrust) return no(400, 'Zero Trust is not enabled'); db.org = { auth_domain: 'sam.cloudflareaccess.com' } }
+      if (method === 'POST') { db.noZeroTrust = false; db.org = { auth_domain: 'sam.cloudflareaccess.com' } }
       return db.org ? ok(db.org) : no(404, 'not found')
     }
     const [area, kind, item] = path.split('/')

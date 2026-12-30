@@ -141,6 +141,8 @@ function h(tag, props, ...kids) {
   return el
 }
 const btn = (text, onclick, cls = '', more) => h('button', { type: 'button', class: cls, onclick, ...more }, text)
+// Cloudflare's messages can contain addresses. Only its own become links.
+const withLinks = text => String(text).split(/(https:\/\/(?:[\w-]+\.)*cloudflare\.com(?=\/|\s|$)[^\s'"<>]*)/).map((part, i) => i % 2 ? link(part, part) : part)
 const link = (text, href, cls) => h('a', { href, class: cls, target: '_blank', rel: 'noopener' }, text)
 const n = x => Number(x).toLocaleString()
 const nopes = x => `${n(x)} ${x === 1 ? 'nope' : 'nopes'}`
@@ -215,11 +217,19 @@ async function lockDoor() {
 
 function lockFailed(e) {
   const help = {
-    zerotrust: ['Turn on Zero Trust', 'Cloudflare needs you to do this one by hand. Pick a team name and the Free plan. It asks for a payment method, but the Free plan costs nothing.', link('Open Zero Trust', 'https://one.dash.cloudflare.com/', 'btn main big')],
+    zerotrust: ['Switch on Zero Trust', 'It’s the free part of Cloudflare that does the blocking. Choose Get started, pick any team name, then the Free plan. It asks for a payment method, but Free costs nothing. Then come back here and I’ll carry on.', link('Open Zero Trust', 'https://dash.cloudflare.com/?to=/:account/one/overview', 'btn main big')],
     token: ['That token didn’t work', 'Make a new one with this link. In Cloudflare, open this Worker, then Settings, Variables and Secrets, and paste it into CLOUDNOPE_TOKEN.', link('Create a token', TOKEN, 'btn main big')],
     account: ['Wrong account', e.message, link('Create a token', TOKEN, 'btn main big')],
   }[e.code] ?? ['That didn’t work', 'Cloudflare gave this reason:', null]
-  step('meh', h('h1', {}, help[0]), h('p', {}, help[1]), !['zerotrust', 'account'].includes(e.code) && h('p', { class: 'err' }, e.message), h('div', { class: 'row' }, help[2], btn('Try again', lockDoor, 'big')))
+  step('meh', h('h1', {}, help[0]), h('p', {}, help[1]), !['zerotrust', 'account'].includes(e.code) && h('p', { class: 'err' }, withLinks(e.message)), h('div', { class: 'row' }, help[2], btn('Try again', lockDoor, 'big')))
+  if (e.code !== 'zerotrust') return
+  // Carry on by itself when they return from Cloudflare.
+  const page = document.querySelector('h1')
+  document.addEventListener('visibilitychange', function back() {
+    if (document.visibilityState !== 'visible') return
+    document.removeEventListener('visibilitychange', back)
+    if (page.isConnected) lockDoor()
+  })
 }
 
 /* ---------- Setup ---------- */
@@ -440,7 +450,7 @@ function dashboard() {
         h('p', {}, paused ? 'Ads can get through right now.' : t.all ? `${Math.round(100 * t.blocked / t.all)}% of ${n(t.all)} lookups in the last 24 hours.` : S.devices.length ? 'Your numbers show up a few minutes after a device connects.' : 'Add a device to start blocking.'),
         S.devices.length > 0 && h('div', { class: 'row' }, paused ? btn('Wake up', act(async () => { await api('pause', { minutes: 0 }); await load(); dashboard() }), 'main') : [h('span', {}, 'Pause for'), pauseBtn(5), pauseBtn(30), pauseBtn(60)])))),
     h('main', { class: 'sheet' },
-      S.problems.map(p => h('div', { class: 'err' }, p)),
+      S.problems.map(p => h('div', { class: 'err' }, withLinks(p))),
       homeBanner(),
       S.latest && h('div', { class: 'card row' }, h('h2', {}, `Version ${S.latest} is ready`), btn('Update', updateSteps, 'main push')),
       !S.choice && h('div', { class: 'card row' }, h('h2', {}, 'No blocklist yet'), btn('Pick one', () => chooseList(), 'main push')),

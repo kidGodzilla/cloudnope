@@ -68,7 +68,7 @@ label{display:grid;gap:6px;font-weight:800}
 .how li{counter-increment:n;padding-left:44px;position:relative;min-height:32px;padding-top:3px}
 .how li::before{content:counter(n);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:11px;background:var(--ink);color:var(--paper);font-weight:900;display:grid;place-items:center}
 .copy{display:flex;gap:10px;align-items:center;background:var(--wash);border-radius:14px;padding:8px 8px 8px 15px;margin-top:8px}
-.copy b{overflow-wrap:anywhere;flex:1;user-select:all}
+.copy b,.copy code{overflow-wrap:anywhere;flex:1;user-select:all}.copy code{font-size:13px;max-height:88px;overflow:auto}
 .qr{width:180px;background:#fff;border-radius:18px;padding:6px;display:block;margin:auto}
 .wait{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.5}}
 
@@ -319,16 +319,25 @@ function addDevice(kind = guess()) {
     btn(S.onboarded ? 'Back to dashboard' : 'Skip for now', finish, 'plain'))
 }
 
-const copyable = text => h('div', { class: 'copy' }, h('b', {}, text), btn('Copy', async e => {
+const copyable = (text, tag = 'b') => h('div', { class: 'copy' }, h(tag, {}, text), btn('Copy', async e => {
   const b = e.currentTarget
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copied' } catch { toast('Select the text and copy it.') }
 }, 'small'))
+const command = text => copyable(text, 'code')
+
+// Tailscale's Mac app takes every lookup first. These are the files its own command-line version uses to answer only its names.
+const TAILSCALE = 'T=/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+const TAILSCALE_ON = `${TAILSCALE}; S=$($T status --json | plutil -extract MagicDNSSuffix raw -o - -) && sudo mkdir -p /etc/resolver && echo "nameserver 100.100.100.100" | sudo tee "/etc/resolver/$S" && echo "search $S" | sudo tee /etc/resolver/search.tailscale && $T set --accept-dns=false`
+const TAILSCALE_OFF = `${TAILSCALE}; $T set --accept-dns=true; sudo rm -f /etc/resolver/search.tailscale "/etc/resolver/$($T status --json | plutil -extract MagicDNSSuffix raw -o - -)"`
+const tailscale = () => h('details', {}, h('summary', {}, 'Using Tailscale?'),
+  h('p', {}, 'Tailscale answers lookups before CloudNope can. After installing the profile, paste this into Terminal. Ads get blocked, and your Tailscale names keep working.'), command(TAILSCALE_ON),
+  h('p', { style: 'margin-top:12px' }, 'To undo it:'), command(TAILSCALE_OFF))
 
 function instructions(d) {
   const doh = `https://${d.host}/dns-query`, here = guess() === d.kind, li = (...k) => h('li', {}, ...k)
   const get = h('a', { class: 'btn main', href: `/profile?id=${encodeURIComponent(d.id)}` }, 'Download profile')
   const scan = [li('Scan this with it, and sign in.', h('img', { class: 'qr', alt: 'QR code that opens this page', src: `/qr?id=${encodeURIComponent(d.id)}` })), li('Follow the steps it shows.')]
-  return h('ol', { class: 'how' }, {
+  const steps = h('ol', { class: 'how' }, {
     iphone: () => here ? [li('Tap this in Safari, then Allow. ', h('div', {}, get)), li('Open Settings and tap Profile Downloaded, near the top.'), li('Tap Install.')] : scan,
     mac: () => [li(h('div', {}, get)), li('Open the downloaded file.'), li('Open System Settings and search for Profiles. Double-click CloudNope, choose Install, then enter your Mac password.')],
     android: () => [li('Open Settings and search for Private DNS.'), li('Choose the option to enter a provider hostname.'), li('Enter this, then Save.', copyable(d.host))],
@@ -340,6 +349,7 @@ function instructions(d) {
       li('Save, then restart the router.')],
     other: () => [li('This device came from an earlier setup, so it should already work.'), li('To set it up again on Apple devices:', h('div', {}, get)), li('On Android, use this as Private DNS:', copyable(d.host)), li('In a browser, use this as secure DNS:', copyable(doh))],
   }[d.kind]())
+  return d.kind === 'mac' ? [steps, tailscale()] : steps
 }
 
 function showDevice(id) {
@@ -370,7 +380,7 @@ async function testHere() {
     await fetch(`https://pagead2.googlesyndication.com/favicon.ico?${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) })
   } catch { blocked = navigator.onLine }
   if (blocked) return nope('An ad server just tried to load here and got nothing.')
-  toast('The ad got through. Just set this up? Wait a minute and test again. Using a VPN or Tailscale? Its DNS may be going first, so turn that off and test again.')
+  toast('The ad got through. Just set this up? Wait a minute and test again. Using Tailscale? See the steps above. Another VPN? Its DNS may be going first.')
 }
 
 function nope(text) {

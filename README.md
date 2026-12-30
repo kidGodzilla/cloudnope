@@ -35,6 +35,7 @@ git clone https://github.com/kidGodzilla/cloudnope && cd cloudnope && npm instal
 
 ## Good to know
 
+- **Tailscale on a Mac needs one extra command.** Setup gives it to you, and your Tailscale names keep working.
 - **It blocks whole domains.** Ads served from the same place as the content, like YouTube's, still get through.
 - **History runs a few minutes behind.** Cloudflare may sample very busy accounts.
 - **Whole home on a router:** use encrypted DNS or the IPv6 address if your router takes them. With plain IPv4 DNS, blocking stops when your provider changes your address, until you update it at home. The dashboard notices and walks you through it.

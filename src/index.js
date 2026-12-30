@@ -66,6 +66,7 @@ const findDevice = async (env, id) => {
 }
 
 // macOS refuses DNS settings unless they apply to the whole Mac, with a misleading error about a VPN.
+// Tailscale answers its own ts.net names, so those never go to CloudNope.
 function profile(device) {
   const uuids = [crypto.randomUUID(), crypto.randomUUID()]
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -73,6 +74,10 @@ function profile(device) {
 <plist version="1.0"><dict>
 <key>PayloadContent</key><array><dict>
 <key>DNSSettings</key><dict><key>DNSProtocol</key><string>HTTPS</string><key>ServerURL</key><string>https://${xml(device.host)}/dns-query</string></dict>
+<key>OnDemandRules</key><array>
+<dict><key>Action</key><string>EvaluateConnection</string><key>ActionParameters</key><array><dict><key>DomainAction</key><string>NeverConnect</string><key>Domains</key><array><string>ts.net</string><string>*.ts.net</string></array></dict></array></dict>
+<dict><key>Action</key><string>Connect</string></dict>
+</array>
 <key>PayloadDisplayName</key><string>CloudNope DNS</string>
 <key>PayloadIdentifier</key><string>com.cloudnope.dns.${xml(device.id)}.settings</string>
 <key>PayloadType</key><string>com.apple.dnsSettings.managed</string>

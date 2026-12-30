@@ -647,25 +647,78 @@ function deviceSheet(d) {
     h('div', {}, twice(`Remove ${d.name}`, 'Yes, it’s turned off everywhere', async () => { await api('device/remove', { id: d.id }); view.device = ''; await load(); s.close(); refresh() })))
 }
 
-function dangerSwitch() {
-  const word = h('span', { 'aria-hidden': 'true' }), note = h('p', { role: 'status' })
-  const flip = act(async () => { await api('danger', { on: !S.danger.on }); await load(); show() })
-  const b = btn([h('i'), word], async e => {
+function switcher(label, about, work) {
+  const word = h('span', { 'aria-hidden': 'true' }), flip = act(work)
+  const el = btn([h('i'), word], async e => {
     await flip(e)
     // Disabling it while it worked dropped the keyboard focus.
-    if (document.activeElement?.matches('body,dialog')) b.focus()
-  }, 'small switch push', { role: 'switch', 'aria-labelledby': 'danger', 'aria-describedby': 'danger-about' })
+    if (document.activeElement?.matches('body,dialog')) el.focus()
+  }, 'small switch push', { role: 'switch', 'aria-labelledby': label, 'aria-describedby': about })
+  return { el, set: on => { el.setAttribute('aria-checked', String(on)); word.textContent = on ? 'On' : 'Off' } }
+}
+
+function dangerSwitch() {
+  const note = h('p', { role: 'status' })
+  const b = switcher('danger', 'danger-about', async () => { await api('danger', { on: !S.danger.on }); await load(); show() })
   const show = () => {
     const { on, refused, waiting } = S.danger
-    b.setAttribute('aria-checked', String(on))
-    word.textContent = on ? 'On' : 'Off'
+    b.set(on)
     note.replaceChildren(...refused ? withLinks(`Not available. Cloudflare refused it: “${refused}” Everything else still works. Switch it on to try again.`)
       : waiting && S.devices.length ? ['Still waiting for Cloudflare. It keeps trying by itself.'] : [])
     note.hidden = !note.textContent
   }
   show()
-  return [h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('h3', { id: 'danger' }, 'Block dangerous sites'), b),
+  return [h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('h3', { id: 'danger' }, 'Block dangerous sites'), b.el),
     h('p', { class: 'soft', id: 'danger-about' }, 'Known phishing, malware, scams and similar. Kept up to date by Cloudflare.'), note]
+}
+
+function extrasGroup() {
+  const room = h('p', { class: 'soft', role: 'status' }, 'Checking how much room is left.'), list = h('ul', { class: 'list', style: 'margin:0' }), rows = new Map()
+  let E, busy = false, again = false
+  const size = x => {
+    const all = `${n(x.count)} domains`
+    if (!x.lists) return 'Already in your blocklist.'
+    if (x.on && x.loaded < x.lists) return !E.full ? `Adding ${all}.` : x.loaded ? `Only about ${n(x.domains)} of ${all} fit.` : `${all}. No room for them right now.`
+    if (x.on || E.room == null || x.lists <= E.room) return `${all}.`
+    return E.room ? `${all}, but only about ${n(Math.round(x.count * E.room / x.lists))} fit.` : `${all}. No room for them right now.`
+  }
+  const show = async () => {
+    E = await api('extras')
+    // A Cloudflare list holds 1,000 domains, but is never quite full.
+    room.textContent = !E.lists.length ? 'None available right now.' : E.room == null ? 'Couldn’t check how much room is left.'
+      : E.room ? `Room for about ${n(E.room * 850)} more domains. Your blocklist always comes first.` : 'No room for more right now. Your blocklist always comes first.'
+    for (const x of E.lists) {
+      let r = rows.get(x.id)
+      if (!r) {
+        const id = `extra-${x.id}`, note = h('small', { role: 'status' })
+        const b = switcher(id, `${id}-about`, async () => {
+          await api('extra', { id: x.id, on: b.el.getAttribute('aria-checked') !== 'true' })
+          await show()
+          finishUp()
+        })
+        r = { note, b }
+        rows.set(x.id, r)
+        list.append(h('li', {}, h('div', { class: 'name' }, h('span', { id }, x.title), h('small', { id: `${id}-about` }, x.about), note), b.el))
+      }
+      r.b.set(x.on)
+      if (r.note.textContent !== size(x)) r.note.textContent = size(x)
+    }
+  }
+  // Speeds it up while this is open. The timer does the same work by itself.
+  async function finishUp() {
+    if (busy) { again = true; return }
+    busy = true
+    try {
+      while (list.isConnected) {
+        const r = await api('sync', {})
+        if (r.busy) await sleep(2500); else await show()
+        if (r.finished && !again) break
+        again = false
+      }
+    } catch (e) { if (list.isConnected) toast(`${e.message} It keeps trying by itself.`) } finally { busy = false }
+  }
+  show().catch(e => { room.textContent = e.message })
+  return [h('h3', {}, 'Extras'), room, list, h('div', {}, link('Suggest a list', 'https://github.com/kidGodzilla/cloudnope/blob/main/CONTRIBUTING.md', 'btn small'))]
 }
 
 function settings() {
@@ -678,6 +731,7 @@ function settings() {
       try { await api('choice', { choice: key }); await load(); s.close(); fillLists() } catch (e) { toast(e.message) }
     }),
     S.lists.updated && h('small', { class: 'soft' }, `${n(S.lists.count)} domains, updated ${ago(Date.parse(S.lists.updated))}.`),
+    S.choice && extrasGroup(),
     dangerSwitch(),
     h('h3', {}, 'Your own rules'), h('label', {}, 'Domain', domain), h('label', {}, 'For', who),
     h('div', { class: 'row' }, btn('Always block', save('block')), btn('Always allow', save('allow'))),

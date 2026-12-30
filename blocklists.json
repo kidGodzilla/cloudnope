@@ -1,0 +1,38 @@
+[
+  {
+    "id": "social",
+    "title": "Social media",
+    "about": "Facebook, Instagram, TikTok, X, WhatsApp, Twitch and more.",
+    "url": "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/social-only/hosts",
+    "home": "https://github.com/StevenBlack/hosts",
+    "licence": "MIT",
+    "format": "hosts"
+  },
+  {
+    "id": "gambling",
+    "title": "Gambling",
+    "about": "Betting sites, casinos and poker.",
+    "url": "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling-only/hosts",
+    "home": "https://github.com/StevenBlack/hosts",
+    "licence": "MIT",
+    "format": "hosts"
+  },
+  {
+    "id": "bypass",
+    "title": "Other DNS services",
+    "about": "Stops apps and browsers from going around CloudNope.",
+    "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/doh-onlydomains.txt",
+    "home": "https://github.com/hagezi/dns-blocklists",
+    "licence": "GPL-3.0",
+    "format": "domains"
+  },
+  {
+    "id": "lg-tv",
+    "title": "LG TVs",
+    "about": "Ads and tracking built into LG TVs.",
+    "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.lgwebos-onlydomains.txt",
+    "home": "https://github.com/hagezi/dns-blocklists",
+    "licence": "GPL-3.0",
+    "format": "domains"
+  }
+]

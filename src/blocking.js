@@ -1,10 +1,12 @@
 import { cf, Problem } from './cloudflare.js'
-import { get, set, unset, withLock } from './store.js'
+import { get, getAll, set, unset, withLock } from './store.js'
 
 const SOURCE = 'https://raw.githubusercontent.com/kidGodzilla/cloudnope/lists'
 const BATCH = 10 // Each list takes two requests, and the Free plan allows 50 per run.
 const DAY = 86400000
 const PREFIX = 'CloudNope'
+// What a Free account can hold, including lists that aren't ours.
+const FREE_LISTS = 100
 
 export const CHOICES = {
   balanced: { title: 'Balanced', about: 'Blocks ads and trackers, and rarely breaks anything.', credit: 'OISD Small' },
@@ -27,6 +29,8 @@ async function manifest(env, choice) {
 
 const listName = slot => `${PREFIX} ${String(slot + 1).padStart(3, '0')}`
 const LIST = /^CloudNope (\d{3})$/
+const extraName = (extra, piece) => `${PREFIX} extra ${extra} ${piece + 1}`
+const EXTRA = /^CloudNope extra ([a-z0-9-]+) (\d+)$/
 
 // Two installs on one account would keep undoing each other's work. Each one signs its rules,
 // and stops when it finds someone else's.
@@ -47,32 +51,36 @@ async function ourRules(env) {
   return rules
 }
 
-async function saveList(env, slot, listId, hash, choice) {
-  const res = await fetch(`${SOURCE}/${choice}/${hash}.json`, { signal: AbortSignal.timeout(15000) })
+// Loads one published piece into one Gateway list, and gives that list's ID.
+async function saveList(env, { path, name, listId, index }) {
+  const res = await fetch(`${SOURCE}/${path}.json`, { signal: AbortSignal.timeout(15000) })
   if (!res.ok) {
     // The lists were republished since we read the index, so read it again next time.
-    await unset(env, 'manifest')
+    await unset(env, index)
     throw new Problem('lists', 'The blocklist just changed. Trying again.')
   }
   // Passed through as text: parsing it would use up the Free plan's CPU time.
-  const body = `{"name":"${listName(slot)}","type":"DOMAIN","items":${await res.text()}}`
-  let id = listId
-  if (id) {
-    try { await cf(env, 'PUT', `gateway/lists/${id}`, body) } catch (e) { if (e.status !== 404) throw e; id = null }
+  const body = `{"name":"${name}","type":"DOMAIN","items":${await res.text()}}`
+  if (listId) {
+    try { await cf(env, 'PUT', `gateway/lists/${listId}`, body); return listId } catch (e) { if (e.status !== 404) throw e }
   }
-  if (!id) {
-    try {
-      id = (await cf(env, 'POST', 'gateway/lists', body)).id
-    } catch (e) {
-      if (e.status === 401 || e.status === 403 || e.status === 429 || e.status >= 500) throw e
-      throw new Problem('full', e.message)
-    }
+  try {
+    return (await cf(env, 'POST', 'gateway/lists', body)).id
+  } catch (e) {
+    if (e.status === 401 || e.status === 403 || e.status === 429 || e.status >= 500) throw e
+    throw new Problem('full', e.message)
   }
+}
+
+async function saveSlot(env, slot, listId, hash, choice) {
+  const id = await saveList(env, { path: `${choice}/${hash}`, name: listName(slot), listId, index: 'manifest' })
   await env.DB.prepare('INSERT INTO slots VALUES (?1, ?2, ?3) ON CONFLICT (slot) DO UPDATE SET list_id = ?2, hash = ?3')
     .bind(slot, id, hash).run()
 }
 
 const readSlots = async env => (await env.DB.prepare('SELECT * FROM slots ORDER BY slot').all()).results
+const readExtras = async env => (await env.DB.prepare('SELECT * FROM extras ORDER BY extra, piece').all()).results
+const dropList = (env, id) => cf(env, 'DELETE', `gateway/lists/${id}`).catch(e => { if (e.status !== 404) throw e })
 
 // Does a small piece of work each call. The setup page and the timer both keep calling it until it's done.
 export const syncLists = env => withLock(env, async () => {
@@ -80,6 +88,11 @@ export const syncLists = env => withLock(env, async () => {
   if (!choice) return { done: 0, total: 0 }
   const { chunks, count } = await manifest(env, choice)
   let slots = await readSlots(env)
+  const progress = () => {
+    const done = slots.filter(s => chunks[s.slot] === s.hash).length
+    return { done, total: chunks.length, domains: Math.round(count * done / chunks.length), count }
+  }
+  if (await makeRoom(env)) return { ...progress(), finished: false, full: false }
   const have = new Map(slots.map(s => [s.slot, s]))
   const full = await get(env, 'full')
   const limit = full && Date.now() - full.at < DAY ? full.slots : Infinity
@@ -97,31 +110,172 @@ export const syncLists = env => withLock(env, async () => {
     }
   }
   for (let i = 0; i < batch.length && !hitLimit; i += 5) {
-    const part = await Promise.allSettled(batch.slice(i, i + 5).map(c => saveList(env, c.slot, known.get(c.slot), c.hash, choice)))
+    const part = await Promise.allSettled(batch.slice(i, i + 5).map(c => saveSlot(env, c.slot, known.get(c.slot), c.hash, choice)))
     const errors = part.filter(p => p.status === 'rejected').map(p => p.reason)
     const other = errors.find(e => e.code !== 'full')
     if (other) throw other
     hitLimit = errors.length > 0
   }
   slots = await readSlots(env)
+  if (hitLimit && (await readExtras(env)).length) {
+    // The base list comes first, so extras give up their lists. That takes a run of its own.
+    await set(env, 'makeRoom', Math.max(1, chunks.length - slots.filter(s => s.slot < chunks.length).length))
+    return { ...progress(), finished: false, full: false }
+  }
   if (hitLimit) {
     if (!slots.length) throw new Problem('full', 'Your Cloudflare account has no room for more Gateway lists.')
     await set(env, 'full', { slots: Math.max(...slots.map(s => s.slot)) + 1, at: Date.now() })
   } else if (full && limit === Infinity) await unset(env, 'full')
 
-  const finished = hitLimit || todo.length <= BATCH
+  const finished = hitLimit || todo.length <= BATCH, surplus = slots.filter(s => s.slot >= chunks.length)
   if (finished) {
-    const extra = slots.filter(s => s.slot >= chunks.length)
     const use = slots.filter(s => s.slot < chunks.length).map(s => s.list_id).join()
     if (await get(env, 'applied') !== use) { await applyRules(env); await set(env, 'applied', use) }
-    for (const s of extra.slice(0, BATCH)) {
-      await cf(env, 'DELETE', `gateway/lists/${s.list_id}`).catch(e => { if (e.status !== 404) throw e })
+    for (const s of surplus.slice(0, BATCH)) {
+      await dropList(env, s.list_id)
       await env.DB.prepare('DELETE FROM slots WHERE slot = ?').bind(s.slot).run()
     }
   }
-  const done = slots.filter(s => chunks[s.slot] === s.hash).length
-  return { done, total: chunks.length, domains: Math.round(count * done / chunks.length), count, finished, full: hitLimit || limit !== Infinity }
+  // Extras wait until the base list has nothing left to do, which also keeps each run small.
+  const settled = finished && (batch.length || surplus.length ? !await extrasDue(env) : await syncExtras(env, choice, progress().done === chunks.length))
+  return { ...progress(), finished: settled, full: hitLimit || limit !== Infinity }
 })
+
+/* Extras: optional lists on top of the base list. blocklists.json says which exist. */
+
+export const extrasOn = settings => Object.keys(settings).filter(k => k.startsWith('extra:')).map(k => k.slice(6))
+
+// The build already left out what each base list blocks, so there's one version per base list.
+async function extrasIndex(env, choice, saved) {
+  if (saved?.choice === choice && Date.now() - saved.at < DAY / 4) return saved
+  const old = saved?.choice === choice ? saved : null
+  const res = await fetch(`${SOURCE}/extras/manifest.json`, { signal: AbortSignal.timeout(15000) }).catch(() => null)
+  if (!res?.ok) return old
+  const { lists, skipped } = await res.json()
+  const fresh = {
+    choice, at: Date.now(), skipped: skipped ?? [],
+    lists: lists.filter(l => /^[a-z0-9-]+$/.test(l.id) && l.sets[choice]).map(({ id, title, about, sets }) => ({ id, title, about, ...sets[choice] })),
+  }
+  await set(env, 'extrasIndex', fresh)
+  return fresh
+}
+
+// Which lists should be blocking: still switched on, and still part of the published version.
+function liveExtras(rows, on, index) {
+  return rows.filter(({ extra, piece, hash }) => {
+    if (hash === 'out' || !on.includes(extra)) return false
+    const list = index?.lists.find(l => l.id === extra)
+    // Without a published version to compare with, keep what's there.
+    return list ? piece < list.chunks.length : !index || index.skipped.includes(extra)
+  })
+}
+
+const extrasDue = async env => !!await env.DB.prepare(
+  "SELECT 1 FROM settings WHERE key LIKE 'extra:%' UNION ALL SELECT 1 FROM extras LIMIT 1").first()
+
+async function removeExtras(env, rows) {
+  for (const r of rows) {
+    await dropList(env, r.list_id)
+    await env.DB.prepare('DELETE FROM extras WHERE extra = ? AND piece = ?').bind(r.extra, r.piece).run()
+  }
+}
+
+async function makeRoom(env) {
+  const need = await get(env, 'makeRoom')
+  if (!need) return false
+  const rows = await readExtras(env)
+  // Finish what an interrupted run started before picking more.
+  const out = [...rows.filter(r => r.hash === 'out'), ...rows.filter(r => r.hash !== 'out').reverse()].slice(0, Math.min(need, BATCH))
+  if (out.length) {
+    await ourRules(env)
+    await env.DB.batch(out.map(r => env.DB.prepare("UPDATE extras SET hash = 'out' WHERE extra = ? AND piece = ?").bind(r.extra, r.piece)))
+    // Cloudflare won't delete a list that a rule still uses.
+    await applyRules(env)
+    await removeExtras(env, out)
+  }
+  await unset(env, 'makeRoom')
+  return true
+}
+
+// Gives true once there's nothing left to do.
+async function syncExtras(env, choice, baseDone) {
+  let rows = await readExtras(env)
+  const settings = await getAll(env), on = extrasOn(settings)
+  if (!on.length && !rows.length) return true
+  const index = await extrasIndex(env, choice, settings.extrasIndex)
+  const has = (extra, piece) => rows.find(r => r.extra === extra && r.piece === piece && r.hash !== 'out')
+  const tryNew = baseDone && !(Date.now() - settings.extrasFull < DAY)
+  const todo = (index?.lists ?? []).filter(l => on.includes(l.id))
+    .flatMap(l => l.chunks.map((hash, piece) => ({ extra: l.id, piece, hash, row: has(l.id, piece) })))
+    .filter(c => c.row?.hash !== c.hash && (c.row || tryNew))
+
+  const batch = todo.slice(0, BATCH / 2)
+  let hitLimit = false
+  if (batch.length) {
+    await ourRules(env)
+    // Reuse lists left by an interrupted run.
+    const known = new Map()
+    if (batch.some(c => !c.row)) for (const l of await cf(env, 'GET', 'gateway/lists') ?? []) known.set(l.name, l.id)
+    const part = await Promise.allSettled(batch.map(async ({ extra, piece, hash, row }) => {
+      const name = extraName(extra, piece)
+      const id = await saveList(env, { path: `extras/${extra}/${hash}`, name, listId: row?.list_id ?? known.get(name), index: 'extrasIndex' })
+      await env.DB.prepare('INSERT INTO extras VALUES (?1, ?2, ?3, ?4) ON CONFLICT (extra, piece) DO UPDATE SET list_id = ?3, hash = ?4')
+        .bind(extra, piece, id, hash).run()
+    }))
+    const errors = part.filter(p => p.status === 'rejected').map(p => p.reason)
+    const other = errors.find(e => e.code !== 'full')
+    if (other) throw other
+    hitLimit = errors.length > 0
+    if (hitLimit) await set(env, 'extrasFull', Date.now())
+    rows = await readExtras(env)
+  }
+  // The next run goes on with updating what's already in.
+  if (hitLimit || todo.length > batch.length) return false
+
+  const live = liveExtras(rows, on, index), use = live.map(r => r.list_id).join()
+  if ((settings.extrasApplied ?? '') !== use) { await applyRules(env); await set(env, 'extrasApplied', use) }
+  const gone = rows.filter(r => !live.includes(r))
+  if (batch.length) return !gone.length
+  await removeExtras(env, gone.slice(0, BATCH))
+  return gone.length <= BATCH
+}
+
+export async function setExtra(env, id, on) {
+  const settings = await getAll(env)
+  if (on) {
+    const index = await extrasIndex(env, settings.choice, settings.extrasIndex)
+    if (!settings.choice || !index?.lists.some(l => l.id === id)) throw new Problem('input', 'That list no longer exists.')
+  }
+  // One setting per list, so two quick taps can't undo each other.
+  const key = `extra:${id}`, put = yes => yes ? set(env, key, true) : unset(env, key)
+  await put(on)
+  await unset(env, 'extrasFull')
+  // Off is instant. syncLists deletes the lists afterwards.
+  if (!on && (await readExtras(env)).some(r => r.extra === id)) {
+    try { await applyRules(env) } catch (e) { await put(settings[key]); throw e }
+    await unset(env, 'extrasApplied')
+  }
+}
+
+export async function readExtrasState(env) {
+  const { choice, manifest: base, ...settings } = await getAll(env)
+  if (!choice) return { lists: [], room: null, full: false }
+  const [index, rows, slots, all] = await Promise.all([
+    extrasIndex(env, choice, settings.extrasIndex), readExtras(env), readSlots(env), cf(env, 'GET', 'gateway/lists').catch(() => null),
+  ])
+  const on = extrasOn(settings)
+  const lists = (index?.lists ?? []).map(({ id, title, about, count, chunks }) => {
+    const loaded = rows.filter(r => r.extra === id && r.hash === chunks[r.piece]).length
+    const mine = on.includes(id)
+    return { id, title, about, count, on: mine, lists: chunks.length, loaded, domains: chunks.length ? Math.round(count * loaded / chunks.length) : 0 }
+  })
+  // Lists the base still has to add are spoken for, and so are those of extras still loading.
+  const baseLeft = base?.choice === choice ? base.chunks.filter((_, slot) => !slots.some(s => s.slot === slot)).length : 0
+  const loading = lists.filter(l => l.on).reduce((sum, l) => sum + l.lists - l.loaded, 0)
+  const full = Date.now() - settings.extrasFull < DAY || (baseLeft > 0 && Date.now() - settings.full?.at < DAY)
+  const free = all && (full ? 0 : Math.max(0, FREE_LISTS - all.length - baseLeft - loading))
+  return { lists, room: free, full }
+}
 
 // Cloudflare's own threat categories: botnets, cryptomining, malware, phishing and scams.
 // https://developers.cloudflare.com/cloudflare-one/traffic-controls/domain-categories/#category-and-subcategory-ids
@@ -181,11 +335,12 @@ const quoted = list => list.map(x => JSON.stringify(x)).join(' ')
 
 // Every rule names CloudNope's own locations, so anything else on this Gateway account is left alone.
 export async function applyRules(env) {
-  const [devices, custom, slots, paused, saved, danger, no] = await Promise.all([
+  const [devices, custom, slots, extraRows, settings] = await Promise.all([
     env.DB.prepare('SELECT id FROM devices').all().then(r => r.results.map(d => d.id)),
     env.DB.prepare('SELECT * FROM custom').all().then(r => r.results),
-    readSlots(env), get(env, 'paused'), get(env, 'manifest'), get(env, 'danger'), get(env, 'dangerRefused'),
+    readSlots(env), readExtras(env), getAll(env),
   ])
+  const { paused, manifest: saved, danger, dangerRefused: no } = settings
   const at = ids => `dns.location in {${quoted(ids)}}`
   const own = action => {
     const parts = []
@@ -197,11 +352,13 @@ export async function applyRules(env) {
     return parts.join(' or ')
   }
   const lists = slots.filter(s => !saved || s.slot < saved.chunks.length).map(s => `any(dns.domains[*] in $${s.list_id})`)
+  const extras = liveExtras(extraRows, extrasOn(settings), settings.extrasIndex).map(r => `any(dns.domains[*] in $${r.list_id})`)
   const blocking = !(paused > Date.now())
   const want = [
     { name: `${PREFIX}: always allow`, action: 'allow', precedence: 9101, enabled: true, traffic: devices.length && own('allow') },
     { name: `${PREFIX}: always block`, action: 'block', precedence: 9102, enabled: blocking, traffic: devices.length && own('block') },
     { name: `${PREFIX}: ads and trackers`, action: 'block', precedence: 9104, enabled: blocking, traffic: devices.length && lists.length && `${at(devices)} and (${lists.join(' or ')})` },
+    { name: `${PREFIX}: extras`, action: 'block', precedence: 9105, enabled: blocking, traffic: devices.length && extras.length && `${at(devices)} and (${extras.join(' or ')})` },
   ]
   const existing = await ourRules(env), description = signature(await installId(env))
   for (const { traffic, ...rule } of want) {
@@ -323,6 +480,14 @@ export async function takeOver(env) {
   if (old.length) {
     await env.DB.batch(old.map(l => env.DB.prepare("INSERT OR IGNORE INTO slots VALUES (?, ?, '')").bind(Number(l.name.match(LIST)[1]) - 1, l.id)))
   }
+  // Extras stay switched on too.
+  const extras = (lists ?? []).map(l => ({ id: l.id, at: l.name?.match(EXTRA) })).filter(l => l.at)
+  if (extras.length) {
+    await env.DB.batch(extras.flatMap(({ id, at: [, extra, piece] }) => [
+      env.DB.prepare("INSERT OR IGNORE INTO extras VALUES (?, ?, ?, '')").bind(extra, piece - 1, id),
+      env.DB.prepare("INSERT OR IGNORE INTO settings VALUES (?, 'true')").bind(`extra:${extra}`),
+    ]))
+  }
   const description = signature(await installId(env))
   for (const { id, name, action, precedence, enabled, filters, traffic } of (rules ?? []).filter(r => r.name?.startsWith(`${PREFIX}: `))) {
     // applyRules makes this one again, if Cloudflare allows it.
@@ -338,7 +503,7 @@ export const uninstall = env => withLock(env, async () => {
   await unset(env, 'choice')
   let budget = 30, left = 0
   const devices = new Set((await env.DB.prepare('SELECT id FROM devices').all()).results.map(d => d.id))
-  const ours = { rules: r => r.name.startsWith(`${PREFIX}: `), lists: l => LIST.test(l.name), locations: l => devices.has(l.id) }
+  const ours = { rules: r => r.name.startsWith(`${PREFIX}: `), lists: l => LIST.test(l.name) || EXTRA.test(l.name), locations: l => devices.has(l.id) }
   for (const kind of ['rules', 'lists', 'locations']) {
     const found = (await cf(env, 'GET', `gateway/${kind}`) ?? []).filter(ours[kind])
     for (const item of found.slice(0, budget)) await cf(env, 'DELETE', `gateway/${kind}/${item.id}`)
@@ -346,7 +511,7 @@ export const uninstall = env => withLock(env, async () => {
     budget = Math.max(0, budget - found.length)
     if (left) return { left }
   }
-  await env.DB.batch(['devices', 'slots', 'custom', 'log', 'hours'].map(t => env.DB.prepare(`DELETE FROM ${t}`)))
+  await env.DB.batch(['devices', 'slots', 'extras', 'custom', 'log', 'hours'].map(t => env.DB.prepare(`DELETE FROM ${t}`)))
   await env.DB.prepare("DELETE FROM settings WHERE key NOT IN ('access', 'account', 'lock', 'install')").run()
   return { left: 0 }
 })

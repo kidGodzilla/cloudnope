@@ -3,7 +3,7 @@ import page from './ui/app.html'
 import icon from './ui/icon.svg'
 import { lock, lockState, owners, signedIn } from './access.js'
 import {
-  addDevice, applyRules, CHOICES, dangerDue, dangerState, findEarlier, moveHome, pause, removeDevice, resumeIfDue, setDanger, syncLists, takeOver, uninstall,
+  addDevice, applyRules, CHOICES, dangerDue, dangerState, findEarlier, moveHome, pause, readExtrasState, removeDevice, resumeIfDue, setDanger, setExtra, syncLists, takeOver, uninstall,
 } from './blocking.js'
 import { Problem } from './cloudflare.js'
 import { ingest, prune, readLog, summary } from './history.js'
@@ -127,6 +127,7 @@ const actions = {
   choice: async (env, body) => {
     if (!Object.hasOwn(CHOICES, body.choice)) throw new Problem('input', 'Pick a blocklist.')
     await set(env, 'choice', body.choice)
+    await unset(env, 'extrasFull')
   },
   sync: env => syncLists(env),
   takeover: env => takeOver(env),
@@ -165,6 +166,7 @@ const actions = {
   },
   pause: (env, body) => pause(env, Math.min(Math.max(Number(body.minutes) || 0, 0), 1440)),
   danger: (env, body) => setDanger(env, body.on === true),
+  extra: (env, body) => setExtra(env, String(body.id), body.on === true),
   refresh: async env => {
     if (Date.now() - (await get(env, 'refreshedAt') ?? 0) < 15000) return
     await set(env, 'refreshedAt', Date.now())
@@ -213,6 +215,7 @@ async function handle(request, env) {
     case '/':
     case '/setup': return html({ locked: true })
     case '/api/state': return reply(await state(env, request))
+    case '/api/extras': return reply(await readExtrasState(env))
     case '/api/log': return reply(await readLog(env, url.searchParams))
     case '/profile': return profile(await findDevice(env, url.searchParams.get('id')))
     case '/qr': {

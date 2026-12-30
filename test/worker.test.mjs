@@ -547,3 +547,207 @@ test('one person covers many devices, and can be renamed without losing anything
   await m.post('device/rename', { id: home.id, name: 'Flat' })
   assert.deepEqual((await m.state()).devices.filter(x => x.kind === 'router').map(x => x.name), ['Flat'])
 })
+
+const extras = async m => (await m.get('/api/extras')).json()
+const row = async (m, id) => (await extras(m)).lists.find(l => l.id === id)
+const changes = m => m.db.calls.filter(c => /^(POST|PUT|DELETE) .*gateway/.test(c))
+const names = m => m.db.lists.map(l => l.name)
+
+test('extras switch on and off within the Free limits, and block for everyone', async () => {
+  const m = await ready()
+  const d = await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  await m.post('custom', { domain: 'example.com', action: 'allow' })
+  const before = m.rule('ads and trackers').traffic
+  const s = await extras(m)
+  assert.equal(s.room, 76)
+  assert.deepEqual(s.lists[1], { id: 'gambling', title: 'Gambling', about: 'Betting sites, casinos and poker.', count: 4385, on: false, lists: 5, loaded: 0, domains: 0 })
+  assert.equal(m.rule('extras'), undefined)
+  await m.post('extra', { id: 'gambling', on: true })
+  await m.post('extra', { id: 'bypass', on: true })
+  for (let i = 0; i < 10; i++) {
+    m.db.calls.length = 0
+    const r = await m.post('sync')
+    assert.ok(m.db.calls.length < 50, `${m.db.calls.length} requests`)
+    if (r.finished) break
+  }
+  assert.equal(m.db.lists.length, 33)
+  assert.equal(m.rule('ads and trackers').traffic, before)
+  const { traffic, precedence, enabled, action } = m.rule('extras')
+  assert.ok(traffic.startsWith(`dns.location in {"${d.id}"} and (`))
+  assert.deepEqual([traffic.match(/\$/g).length, enabled, action], [9, true, 'block'])
+  assert.ok(precedence > m.rule('always allow').precedence)
+  assert.deepEqual([(await row(m, 'gambling')).domains, (await extras(m)).room], [4385, 67])
+  // Nothing left to do, so nothing is sent.
+  m.db.calls.length = 0
+  await m.fill()
+  assert.deepEqual(changes(m), [])
+  // Off stops blocking at once. The lists go right after.
+  await m.post('extra', { id: 'gambling', on: false })
+  assert.equal(m.rule('extras').traffic.match(/\$/g).length, 4)
+  await m.fill()
+  assert.equal(m.db.lists.length, 28)
+  assert.ok(!names(m).some(x => x.includes('gambling')))
+  await m.post('extra', { id: 'bypass', on: false })
+  assert.equal(m.rule('extras'), undefined)
+  await m.fill()
+  assert.equal(m.db.lists.length, 24)
+  assert.equal((await m.post('extra', { id: 'nothing', on: true })).code, 'input')
+})
+
+test('an existing install notices nothing when extras arrive', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  const lists = structuredClone(m.db.lists), rules = structuredClone(m.db.rules)
+  // The index is stale, as it would be by the time of an update.
+  await m.d1.prepare("DELETE FROM settings WHERE key = 'manifest'").run()
+  m.db.calls.length = 0
+  for (let i = 1; i < 12; i++) await m.cron(i)
+  assert.deepEqual(changes(m), [])
+  assert.ok(!m.db.calls.some(c => c.includes('/extras/')))
+  assert.deepEqual([m.db.lists, m.db.rules], [lists, rules])
+})
+
+test('pausing pauses extras, and a refused switch goes back', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  await m.post('extra', { id: 'social', on: true })
+  await m.fill()
+  await m.post('pause', { minutes: 5 })
+  assert.equal(m.rule('extras').enabled, false)
+  await m.post('pause', { minutes: 0 })
+  assert.equal(m.rule('extras').enabled, true)
+  m.db.fail = 'PUT gateway/rules'
+  assert.ok((await m.post('extra', { id: 'social', on: false })).error)
+  m.db.fail = null
+  assert.equal((await row(m, 'social')).on, true)
+  // Off and on again before the lists are gone.
+  await m.post('extra', { id: 'social', on: false })
+  await m.post('extra', { id: 'social', on: true })
+  await m.fill()
+  assert.equal(m.rule('extras').traffic.match(/\$/g).length, 1)
+  assert.equal(m.db.lists.length, 25)
+})
+
+test('extras use what fits, say so, and stop asking', async () => {
+  const m = await ready({ listLimit: 27 })
+  m.db.lists.push(...Array.from({ length: 73 }, (_, i) => ({ id: `t${i}`, name: `Theirs ${i}` })))
+  assert.equal((await extras(m)).room, 3)
+  m.db.lists = m.db.lists.filter(l => !l.name.startsWith('Theirs'))
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  await m.post('extra', { id: 'gambling', on: true })
+  await m.fill()
+  assert.equal(m.db.lists.length, 27)
+  assert.equal(m.rule('extras').traffic.match(/\$/g).length, 3)
+  const s = await extras(m)
+  assert.deepEqual([s.room, s.full, s.lists[1].loaded, s.lists[1].domains], [0, true, 3, 2631])
+  m.db.calls.length = 0
+  await m.fill()
+  assert.deepEqual(changes(m), [])
+  assert.equal((await m.state()).lists.done, 24)
+  // Making room by switching one off lets another in right away.
+  await m.post('extra', { id: 'gambling', on: false })
+  await m.fill()
+  await m.post('extra', { id: 'social', on: true })
+  await m.fill()
+  assert.equal((await row(m, 'social')).loaded, 1)
+})
+
+test('the base list pushes extras out when it needs the room', async () => {
+  const m = await ready({ listLimit: 30, strongPieces: 28 })
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  await m.post('extra', { id: 'gambling', on: true })
+  await m.fill()
+  assert.equal(m.db.lists.length, 29)
+  await m.post('choice', { choice: 'strong' })
+  for (let i = 0; i < 30; i++) {
+    m.db.calls.length = 0
+    const r = await m.post('sync')
+    assert.ok(!r.error, r.error)
+    assert.ok(m.db.calls.length < 50, `${m.db.calls.length} requests`)
+    if (r.finished) break
+    assert.ok(i < 29)
+  }
+  const s = await m.state()
+  assert.deepEqual([s.lists.done, s.lists.total, s.lists.full], [28, 28, false])
+  assert.equal(m.rule('ads and trackers').traffic.match(/\$/g).length, 28)
+  assert.equal(m.rule('extras').traffic.match(/\$/g).length, 2)
+  assert.equal((await row(m, 'gambling')).loaded, 2)
+  assert.equal(m.db.lists.length, 30)
+  // Going back frees lists, and the rest returns.
+  await m.post('choice', { choice: 'balanced' })
+  await m.fill()
+  assert.deepEqual([m.db.lists.length, (await row(m, 'gambling')).loaded], [29, 5])
+})
+
+test('no extras while the base list itself doesn’t fit', async () => {
+  const m = await ready({ listLimit: 15 })
+  await m.post('extra', { id: 'social', on: true })
+  await m.fill()
+  assert.ok(names(m).every(x => /^CloudNope \d{3}$/.test(x)))
+  assert.deepEqual([(await extras(m)).room, (await row(m, 'social')).loaded], [0, 0])
+})
+
+test('extras follow the published version, shrink cleanly, and survive a bad day', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  for (const id of ['gambling', 'social']) await m.post('extra', { id, on: true })
+  await m.fill()
+  const later = () => m.d1.prepare("UPDATE settings SET value = json_set(value, '$.at', 0) WHERE key = 'extrasIndex'").run()
+  const count = () => [m.rule('extras').traffic.match(/\$/g).length, m.db.lists.length]
+  const published = m.db.extras
+  const [social] = published.lists
+  // Its source is down, or the index itself is: keep what's there.
+  for (const bad of ['gone', { ...published, lists: [social], skipped: ['gambling'] }]) {
+    m.db.extras = bad
+    await later(); m.db.calls.length = 0
+    await m.fill()
+    assert.deepEqual([count(), changes(m)], [[6, 30], []])
+  }
+  m.db.extras = { ...published, lists: [social, m.extra('gambling', 3, { version: 2 })] }
+  await later()
+  await m.fill()
+  assert.deepEqual(count(), [4, 28])
+  // Taken out of the registry for good.
+  m.db.extras = { ...published, lists: [social] }
+  await later()
+  await m.fill()
+  assert.deepEqual(count(), [1, 25])
+  assert.deepEqual((await m.state()).problems, [])
+})
+
+test('an interrupted extra reuses its own lists', async () => {
+  const m = await ready()
+  await m.post('extra', { id: 'gambling', on: true })
+  await m.fill()
+  await m.d1.prepare('DELETE FROM extras WHERE piece > 1').run()
+  await m.fill()
+  assert.equal(m.db.lists.length, 29)
+})
+
+test('a reinstall takes extras over, and uninstall removes them', async () => {
+  const old = await ready()
+  await old.post('device/add', { name: 'Phone', kind: 'iphone' })
+  await old.post('extra', { id: 'gambling', on: true })
+  await old.fill()
+  old.db.lists.push({ id: 'l', name: 'CloudNope extra notes' })
+  const fresh = await boot({ account: old.db, host: 'https://nope-4.sam.workers.dev' })
+  await fresh.post('lock', {}, false)
+  await fresh.post('takeover')
+  assert.equal(fresh.rule('extras').traffic.match(/\$/g).length, 5)
+  await fresh.post('choice', { choice: 'balanced' })
+  await fresh.fill()
+  assert.equal(old.db.lists.length, 30)
+  assert.equal(fresh.rule('extras').traffic.match(/\$/g).length, 5)
+  assert.deepEqual([(await row(fresh, 'gambling')).on, (await row(fresh, 'gambling')).loaded], [true, 5])
+  let r
+  do { r = await fresh.post('uninstall'); assert.ok(!r.error, r.error) } while (r.left)
+  assert.deepEqual([old.db.rules, old.db.lists.map(l => l.id), old.db.locations.map(l => l.id)], [[], ['l'], ['theirs']])
+  const left = await fresh.d1.prepare("SELECT (SELECT COUNT(*) FROM extras) + (SELECT COUNT(*) FROM settings WHERE key LIKE 'extra%') AS n").first()
+  assert.equal(left.n, 0)
+})
+
+test('settings work before any extras are published', async () => {
+  const m = await ready()
+  m.db.extras = 'gone'
+  assert.deepEqual(await extras(m), { lists: [], room: 76, full: false })
+})

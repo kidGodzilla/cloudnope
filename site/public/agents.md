@@ -59,7 +59,7 @@ The person's browser also contacts `pagead2.googlesyndication.com`, a Google ad 
 Trust points to tell them about:
 
 - **The token can do more than CloudNope does.** It can edit every Zero Trust setting in the account, including ones CloudNope didn't make. The code limits itself to its own. The permission doesn't.
-- **Blocklists update daily by themselves** from the CloudNope repository, which builds them from OISD and HaGeZi. They decide which domains are blocked. They aren't code.
+- **Blocklists update daily by themselves** from the CloudNope repository, which builds them from OISD and HaGeZi, plus the sources in `blocklists.json` for the optional extras. They decide which domains are blocked. They aren't code.
 - **Code updates only when the person runs one.** An update takes whatever is on the repository's `main` branch at that moment.
 
 You can miss things. Don't tell them your check proves it's secure.
@@ -212,6 +212,7 @@ Confirm each deletion with them. Removal keeps the Zero Trust team and plan, bec
 - **"All 3 names are taken."** Reuse a name, or remove one.
 - **"Another CloudNope manages this Cloudflare account."** Two installs are running. Ask which to keep.
 - **The ad still gets through.** Wait a minute and test again. Then check for Tailscale, another VPN, or a browser with its own secure DNS setting.
+- **They want to block more.** Settings, Extras has optional lists, such as social media and gambling. Anyone can propose another: see `CONTRIBUTING.md`.
 - **A site broke.** Pause blocking, or allow the domain from the history list.
 - **Locked out.** In Cloudflare, delete the CloudNope app under Access and set a different `OWNER_EMAIL` on the Worker. Then open the dashboard address to lock it again.
 - **Anything else.** Check the README and the source, then https://github.com/kidGodzilla/cloudnope/issues

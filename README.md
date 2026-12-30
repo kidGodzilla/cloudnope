@@ -24,9 +24,12 @@ You need a GitHub or GitLab account, because the button puts your own copy there
 git clone https://github.com/kidGodzilla/cloudnope && cd cloudnope && npm install && npm run setup
 ```
 
+**Prefer to have your agent guide you?** Point it at [the guide for agents](site/public/agents.md).
+
 ## What you get
 
 - Blocking on iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router
+- Extra blocklists for social media, gambling and more, in Settings
 - Known phishing, malware and scam sites blocked too, from Cloudflare's own list. Turn it off in Settings
 - What everyone's devices looked up, and what got a nope
 - One-tap allow or block, for everyone or one person
@@ -61,4 +64,4 @@ npm run demo   # the whole app with a pretend Cloudflare
 npm test
 ```
 
-Blocklists: [OISD](https://oisd.nl) and [HaGeZi](https://github.com/hagezi/dns-blocklists). Not affiliated with Cloudflare.
+Blocklists: [OISD](https://oisd.nl), [HaGeZi](https://github.com/hagezi/dns-blocklists) and [StevenBlack](https://github.com/StevenBlack/hosts). [Suggest another](CONTRIBUTING.md). Not affiliated with Cloudflare.

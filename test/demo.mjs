@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { start } from './mock.mjs'
 
-const m = await start({ pieces: 86 })
+const m = await start({ pieces: 86, strongPieces: 96 })
 const port = Number(process.env.PORT ?? 8788)
 // Stands in for Cloudflare Access: once the dashboard is locked, everyone is signed in as the owner.
 createServer(async (req, res) => {

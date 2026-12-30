@@ -2,6 +2,9 @@ name: Publish blocklists
 on:
   schedule: [{ cron: "17 4 * * *" }]
   workflow_dispatch:
+    inputs:
+      accept:
+        description: Extra lists whose big change in size is fine, by id
 permissions:
   contents: write
 jobs:
@@ -14,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node scripts/build-lists.mjs
+        id: build
+        env: { ACCEPT: "${{ inputs.accept }}" }
       - name: Replace the lists branch
         working-directory: lists-out
         run: |
@@ -23,3 +28,7 @@ jobs:
           git add -A
           git commit -qm "Update blocklists"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lists
+      # Last, so everything that did work is already out.
+      - name: Say if an extra list needs a look
+        if: steps.build.outputs.problems
+        run: echo "An extra list has a problem. See the build step." && exit 1

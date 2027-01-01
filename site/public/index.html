@@ -29,8 +29,8 @@
   <div class="pitch">
     <h1><span>Ads?</span> <span>Nope.</span></h1>
     <p>Blocks ads, trackers and anything else you choose, in apps and on websites. Free, in your own Cloudflare account.</p>
-    <a class="btn main big" href="https://deploy.workers.cloudflare.com/?url=https://github.com/kidGodzilla/cloudnope">Deploy to Cloudflare</a>
-    <p class="fine">You’ll need <a href="#how">a token</a> first. Or <a href="#agent">have your agent guide you</a>.</p>
+    <a class="btn main big" href="#how">Get CloudNope</a>
+    <p class="fine">Three steps. Or <a href="#agent">have your agent guide you</a>.</p>
   </div>
   <div class="demo" id="demo">
     <svg class="mascot" viewBox="0 0 230 180" aria-hidden="true"><path class="body" d="M55 164a42 42 0 0 1-4-84 62 62 0 0 1 117-14 50 50 0 0 1 11 98z"/><path class="shade" d="M55 164a42 42 0 0 1-38-24c32 13 130 15 188-9a50 50 0 0 1-26 33z"/><g class="face meh"><path d="M78 92l24 8M152 92l-24 8" stroke-width="7"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M100 138q15-10 30 0" fill="none" stroke-width="6"/></g><g class="face happy"><path d="M86 113q9-13 18 0M126 113q9-13 18 0" fill="none" stroke-width="6"/><path d="M96 128q19 24 38 0z"/></g></svg>
@@ -53,131 +53,79 @@
   </div>
 </section>
 <div class="sheet">
-  <section class="split" id="trackers">
-    <div class="say">
-      <h2>Trackers? Nope.</h2>
-      <p>Apps and gadgets talk about you. CloudNope blocks the known gossips.</p>
-      <fieldset class="grump">
-        <legend>How grumpy should I be?</legend>
-        <svg class="mascot" viewBox="0 0 230 180" aria-hidden="true"><path class="body" d="M55 164a42 42 0 0 1-4-84 62 62 0 0 1 117-14 50 50 0 0 1 11 98z"/><path class="shade" d="M55 164a42 42 0 0 1-38-24c32 13 130 15 188-9a50 50 0 0 1-26 33z"/><g class="face meh"><path d="M78 92l24 8M152 92l-24 8" stroke-width="7"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M100 138q15-10 30 0" fill="none" stroke-width="6"/></g><g class="face cross"><path d="M76 86l28 14M154 86l-28 14" stroke-width="8"/><g class="lid"><circle cx="95" cy="112" r="6"/><circle cx="135" cy="112" r="6"/></g><path d="M97 141q18-16 36 0" fill="none" stroke-width="7"/></g></svg>
-        <label><input type="radio" name="list" value="balanced" checked aria-describedby="about-balanced"><span><b>Balanced</b><small id="about-balanced">Ads and trackers. Rarely breaks anything.</small></span></label>
-        <label><input type="radio" name="list" value="strong" aria-describedby="about-strong"><span><b>Strong</b><small id="about-strong">Adds scam shops and the tracking built into phones, TVs and Windows. You may need to allow something now and then.</small></span></label>
-      </fieldset>
-    </div>
-    <ul class="gossip" aria-label="Pretend trackers, and what they say about you">
-      <li><div class="name">A recipe site<q>Egg interest: rising.</q></div><span class="tag">NOPE</span></li>
-      <li><div class="name">A flashlight app<q>Up at 2:14. Afraid of the dark.</q></div><span class="tag">NOPE</span></li>
-      <li class="extra"><div class="name">Your TV<q>Asleep by episode two.</q></div><span class="ok">Allowed</span><span class="tag">NOPE</span></li>
-      <li class="extra"><div class="name">Windows<q>Solitaire. Again.</q></div><span class="ok">Allowed</span><span class="tag">NOPE</span></li>
-      <li class="extra"><div class="name">A scam shop<q>90% off! Today only! Every day!</q></div><span class="ok">Allowed</span><span class="tag">NOPE</span></li>
+  <section>
+    <h2>Not just ads</h2>
+    <ul class="kinds">
+      <li id="trackers">
+        <div><h3>Trackers</h3><p>Apps and gadgets that talk about you.</p></div>
+        <div class="bubble"><div class="name">A flashlight app<q>Up at 2:14. Afraid of the dark.</q></div><span class="tag">NOPE</span></div>
+      </li>
+      <li id="scams">
+        <div><h3>Scams</h3><p>Phishing, malware and scam sites that Cloudflare knows about.</p></div>
+        <div class="bubble"><div class="name">Your bank, apparently<q>Kindly confirm your password.</q></div><span class="tag">NOPE</span></div>
+      </li>
+      <li>
+        <div><h3>Anything you choose</h3><p>Any domain, for everyone or one person.</p></div>
+        <div class="bubble"><div class="name">Doomscrolling<q>Five more minutes.</q></div><span class="tag">NOPE</span></div>
+      </li>
     </ul>
-  </section>
-  <section class="split" id="scams">
-    <div class="say">
-      <h2>Scams? Nope.</h2>
-      <p>Blocks sites Cloudflare knows are phishing, malware, scams or secret cryptomining. On by default. It can’t know them all, so stay suspicious.</p>
-    </div>
-    <ul class="gossip" aria-label="Pretend dangerous sites, and what they say to you">
-      <li><div class="name">Your bank, apparently<q>Kindly confirm your password.</q></div><span class="tag">NOPE</span></li>
-      <li><div class="name">A very free movie<q>Just install this player first.</q></div><span class="tag">NOPE</span></li>
-      <li><div class="name">A prince<q>Me again.</q></div><span class="tag">NOPE</span></li>
-    </ul>
-  </section>
-  <section class="split">
-    <div class="say">
-      <h2>Anything you choose? Nope.</h2>
-      <p>Block or allow any domain, for everyone or one person.</p>
-    </div>
-    <div class="card">
-      <h3>Your own rules</h3>
-      <ul class="list">
-        <li><div class="name">doomscrolling.example<small>Always blocked</small></div></li>
-        <li><div class="name">video-games.example<small>Always blocked for Kids</small></div></li>
-        <li><div class="name">your-favorite-shop.example<small>Always allowed</small></div></li>
-      </ul>
-    </div>
-    <div class="nap" id="nap">
-      <svg class="mascot" viewBox="0 0 230 180" aria-hidden="true"><path class="body" d="M55 164a42 42 0 0 1-4-84 62 62 0 0 1 117-14 50 50 0 0 1 11 98z"/><path class="shade" d="M55 164a42 42 0 0 1-38-24c32 13 130 15 188-9a50 50 0 0 1-26 33z"/><g class="face happy"><path d="M86 113q9-13 18 0M126 113q9-13 18 0" fill="none" stroke-width="6"/><path d="M96 128q19 24 38 0z"/></g><g class="face asleep"><path d="M86 110q9 9 18 0M126 110q9 9 18 0" fill="none" stroke-width="6"/><circle cx="115" cy="136" r="6"/></g></svg>
-      <div>
-        <h3 id="nap-title" tabindex="-1">Something broke? I’ll take a nap.</h3>
-        <p id="nap-text">Pause blocking. It comes back by itself.</p>
-        <div class="row" id="nap-for"><span>Pause for</span><button type="button" class="small" data-min="5" disabled>5 min</button><button type="button" class="small" data-min="30" disabled>30 min</button><button type="button" class="small" data-min="60" disabled>1 hour</button></div>
-        <button type="button" class="main" id="wake" hidden>Wake up</button>
-      </div>
-    </div>
   </section>
   <section class="peek">
     <div class="say">
       <h2>See who’s been asking</h2>
-      <p>What was looked up, and what got a nope. Go on, poke it.</p>
+      <p>Something broke? Allow it with one tap, or pause for a few minutes.</p>
     </div>
-    <figure>
-      <div class="window dash" role="group" aria-label="A pretend CloudNope dashboard">
-        <div class="dash-top">
-          <svg class="mascot" viewBox="0 0 230 180" aria-hidden="true"><path class="body" d="M55 164a42 42 0 0 1-4-84 62 62 0 0 1 117-14 50 50 0 0 1 11 98z"/><path class="shade" d="M55 164a42 42 0 0 1-38-24c32 13 130 15 188-9a50 50 0 0 1-26 33z"/><g class="face happy"><path d="M86 113q9-13 18 0M126 113q9-13 18 0" fill="none" stroke-width="6"/><path d="M96 128q19 24 38 0z"/></g></svg>
-          <div><p class="count">381 nopes today</p><p>29% of 1,336 lookups in the last 24 hours.</p></div>
-        </div>
-        <div class="dash-sheet">
-          <div class="card"><h3>Last 24 hours</h3><p class="soft"><b class="key">Red</b> was blocked.</p>
-            <svg class="chart" viewBox="0 0 238.4 100" preserveAspectRatio="none" role="img" aria-label="Lookups per hour. 381 of 1,336 blocked in 24 hours."><rect x="0" y="37.7" width="8.4" height="45.5"/><rect class="n" x="0" y="83.2" width="8.4" height="16.8"/><rect x="10" y="29.7" width="8.4" height="51.5"/><rect class="n" x="10" y="81.2" width="8.4" height="18.8"/><rect x="20" y="20.8" width="8.4" height="57.4"/><rect class="n" x="20" y="78.2" width="8.4" height="21.8"/><rect x="30" y="15.8" width="8.4" height="60.4"/><rect class="n" x="30" y="76.2" width="8.4" height="23.8"/><rect x="40" y="8.0" width="8.4" height="65.3"/><rect class="n" x="40" y="73.3" width="8.4" height="26.7"/><rect x="50" y="0.0" width="8.4" height="69.3"/><rect class="n" x="50" y="69.3" width="8.4" height="30.7"/><rect x="60" y="8.9" width="8.4" height="63.4"/><rect class="n" x="60" y="72.3" width="8.4" height="27.7"/><rect x="70" y="43.6" width="8.4" height="40.6"/><rect class="n" x="70" y="84.2" width="8.4" height="15.8"/><rect x="80" y="73.3" width="8.4" height="17.8"/><rect class="n" x="80" y="91.1" width="8.4" height="8.9"/><rect x="90" y="85.2" width="8.4" height="8.9"/><rect class="n" x="90" y="94.1" width="8.4" height="5.9"/><rect x="100" y="89.1" width="8.4" height="5.9"/><rect class="n" x="100" y="95.0" width="8.4" height="5.0"/><rect x="110" y="90.0" width="8.4" height="5.0"/><rect class="n" x="110" y="95.0" width="8.4" height="5.0"/><rect x="120" y="91.0" width="8.4" height="5.0"/><rect class="n" x="120" y="96.0" width="8.4" height="4.0"/><rect x="130" y="87.1" width="8.4" height="7.9"/><rect class="n" x="130" y="95.0" width="8.4" height="5.0"/><rect x="140" y="69.3" width="8.4" height="21.8"/><rect class="n" x="140" y="91.1" width="8.4" height="8.9"/><rect x="150" y="47.5" width="8.4" height="38.6"/><rect class="n" x="150" y="86.1" width="8.4" height="13.9"/><rect x="160" y="34.7" width="8.4" height="47.5"/><rect class="n" x="160" y="82.2" width="8.4" height="17.8"/><rect x="170" y="41.5" width="8.4" height="43.6"/><rect class="n" x="170" y="85.1" width="8.4" height="14.9"/><rect x="180" y="30.7" width="8.4" height="50.5"/><rect class="n" x="180" y="81.2" width="8.4" height="18.8"/><rect x="190" y="24.7" width="8.4" height="54.5"/><rect class="n" x="190" y="79.2" width="8.4" height="20.8"/><rect x="200" y="34.7" width="8.4" height="48.5"/><rect class="n" x="200" y="83.2" width="8.4" height="16.8"/><rect x="210" y="23.8" width="8.4" height="56.4"/><rect class="n" x="210" y="80.2" width="8.4" height="19.8"/><rect x="220" y="17.8" width="8.4" height="59.4"/><rect class="n" x="220" y="77.2" width="8.4" height="22.8"/><rect x="230" y="72.3" width="8.4" height="20.8"/><rect class="n" x="230" y="93.1" width="8.4" height="6.9"/></svg>
-            <div class="axis"><span>10 AM</span><span>10 PM</span><span>Now</span></div></div>
-          <div class="card"><h3>Most blocked</h3><ul class="list top3"><li><span class="name">ads.eggs.example</span><span>96</span><svg aria-hidden="true"><rect width="100%" height="7" rx="4"/></svg></li><li><span class="name">stats.tv.example</span><span>71</span><svg aria-hidden="true"><rect width="74%" height="7" rx="4"/></svg></li><li><span class="name">hi.flashlight.example</span><span>38</span><svg aria-hidden="true"><rect width="40%" height="7" rx="4"/></svg></li></ul></div>
-          <div class="card asking"><h3>What’s been asking</h3>
-            <div class="row tools"><div class="seg" id="seg"><button type="button" data-show="" aria-pressed="true" disabled>All</button><button type="button" data-show="blocked" aria-pressed="false" disabled>Blocked</button><button type="button" data-show="allowed" aria-pressed="false" disabled>Allowed</button></div><input type="search" id="find" placeholder="Find a domain" aria-label="Find a domain" autocomplete="off" autocapitalize="off" spellcheck="false" disabled></div>
-            <ul class="list" id="log">
-          <li data-domain="ads.eggs.example" data-show="blocked"><span class="tag">NOPE</span><div class="name">ads.eggs<wbr>.example<small>Home, 9:41 AM, 12 times</small></div><button type="button" class="small" aria-label="Allow ads.eggs.example" disabled>Allow</button></li>
-          <li data-domain="eggs.example" data-show="allowed"><span class="ok">Allowed</span><div class="name">eggs<wbr>.example<small>Home, 9:41 AM</small></div><button type="button" class="small" aria-label="Block eggs.example" disabled>Block</button></li>
-          <li data-domain="hi.flashlight.example" data-show="blocked"><span class="tag">NOPE</span><div class="name">hi.flashlight<wbr>.example<small>Home, 9:38 AM, 4 times</small></div><button type="button" class="small" aria-label="Allow hi.flashlight.example" disabled>Allow</button></li>
-          <li data-domain="stats.tv.example" data-show="blocked"><span class="tag">NOPE</span><div class="name">stats.tv<wbr>.example<small>Home, 9:31 AM, 9 times</small></div><button type="button" class="small" aria-label="Allow stats.tv.example" disabled>Allow</button></li>
-          <li data-domain="grandma.example" data-show="allowed"><span class="ok">Allowed</span><div class="name">grandma<wbr>.example<small>Home, 9:24 AM, 2 times</small></div><button type="button" class="small" aria-label="Block grandma.example" disabled>Block</button></li>
-            </ul>
-            <p class="soft" id="said" role="status"></p></div>
-        </div>
+    <div class="window dash" role="group" aria-label="A pretend CloudNope dashboard, with sample data">
+      <div class="dash-top">
+        <svg class="mascot" viewBox="0 0 230 180" aria-hidden="true"><path class="body" d="M55 164a42 42 0 0 1-4-84 62 62 0 0 1 117-14 50 50 0 0 1 11 98z"/><path class="shade" d="M55 164a42 42 0 0 1-38-24c32 13 130 15 188-9a50 50 0 0 1-26 33z"/><g class="face happy"><path d="M86 113q9-13 18 0M126 113q9-13 18 0" fill="none" stroke-width="6"/><path d="M96 128q19 24 38 0z"/></g></svg>
+        <div><p class="count">381 nopes today</p><p>29% of 1,336 lookups in the last 24 hours.</p></div>
       </div>
-      <figcaption>Sample data. The real one keeps 30 days of lookups and searches the last 7.</figcaption>
-    </figure>
+      <div class="dash-sheet">
+        <div class="card"><h3>Last 24 hours</h3><p class="soft"><b class="key">Red</b> was blocked.</p>
+          <svg class="chart" viewBox="0 0 238.4 100" preserveAspectRatio="none" role="img" aria-label="Lookups per hour. 381 of 1,336 blocked in 24 hours."><rect x="0" y="37.7" width="8.4" height="45.5"/><rect class="n" x="0" y="83.2" width="8.4" height="16.8"/><rect x="10" y="29.7" width="8.4" height="51.5"/><rect class="n" x="10" y="81.2" width="8.4" height="18.8"/><rect x="20" y="20.8" width="8.4" height="57.4"/><rect class="n" x="20" y="78.2" width="8.4" height="21.8"/><rect x="30" y="15.8" width="8.4" height="60.4"/><rect class="n" x="30" y="76.2" width="8.4" height="23.8"/><rect x="40" y="8.0" width="8.4" height="65.3"/><rect class="n" x="40" y="73.3" width="8.4" height="26.7"/><rect x="50" y="0.0" width="8.4" height="69.3"/><rect class="n" x="50" y="69.3" width="8.4" height="30.7"/><rect x="60" y="8.9" width="8.4" height="63.4"/><rect class="n" x="60" y="72.3" width="8.4" height="27.7"/><rect x="70" y="43.6" width="8.4" height="40.6"/><rect class="n" x="70" y="84.2" width="8.4" height="15.8"/><rect x="80" y="73.3" width="8.4" height="17.8"/><rect class="n" x="80" y="91.1" width="8.4" height="8.9"/><rect x="90" y="85.2" width="8.4" height="8.9"/><rect class="n" x="90" y="94.1" width="8.4" height="5.9"/><rect x="100" y="89.1" width="8.4" height="5.9"/><rect class="n" x="100" y="95.0" width="8.4" height="5.0"/><rect x="110" y="90.0" width="8.4" height="5.0"/><rect class="n" x="110" y="95.0" width="8.4" height="5.0"/><rect x="120" y="91.0" width="8.4" height="5.0"/><rect class="n" x="120" y="96.0" width="8.4" height="4.0"/><rect x="130" y="87.1" width="8.4" height="7.9"/><rect class="n" x="130" y="95.0" width="8.4" height="5.0"/><rect x="140" y="69.3" width="8.4" height="21.8"/><rect class="n" x="140" y="91.1" width="8.4" height="8.9"/><rect x="150" y="47.5" width="8.4" height="38.6"/><rect class="n" x="150" y="86.1" width="8.4" height="13.9"/><rect x="160" y="34.7" width="8.4" height="47.5"/><rect class="n" x="160" y="82.2" width="8.4" height="17.8"/><rect x="170" y="41.5" width="8.4" height="43.6"/><rect class="n" x="170" y="85.1" width="8.4" height="14.9"/><rect x="180" y="30.7" width="8.4" height="50.5"/><rect class="n" x="180" y="81.2" width="8.4" height="18.8"/><rect x="190" y="24.7" width="8.4" height="54.5"/><rect class="n" x="190" y="79.2" width="8.4" height="20.8"/><rect x="200" y="34.7" width="8.4" height="48.5"/><rect class="n" x="200" y="83.2" width="8.4" height="16.8"/><rect x="210" y="23.8" width="8.4" height="56.4"/><rect class="n" x="210" y="80.2" width="8.4" height="19.8"/><rect x="220" y="17.8" width="8.4" height="59.4"/><rect class="n" x="220" y="77.2" width="8.4" height="22.8"/><rect x="230" y="72.3" width="8.4" height="20.8"/><rect class="n" x="230" y="93.1" width="8.4" height="6.9"/></svg>
+          <div class="axis"><span>10 AM</span><span>10 PM</span><span>Now</span></div></div>
+        <div class="card"><h3>What’s been asking</h3>
+          <ul class="list" id="log">
+            <li data-domain="ads.eggs.example" data-show="blocked"><span class="tag">NOPE</span><div class="name">ads.eggs<wbr>.example<small>Home, 9:41 AM, 12 times</small></div><button type="button" class="small" aria-label="Allow ads.eggs.example" disabled>Allow</button></li>
+            <li data-domain="eggs.example" data-show="allowed"><span class="ok">Allowed</span><div class="name">eggs<wbr>.example<small>Home, 9:41 AM</small></div><button type="button" class="small" aria-label="Block eggs.example" disabled>Block</button></li>
+            <li data-domain="hi.flashlight.example" data-show="blocked"><span class="tag">NOPE</span><div class="name">hi.flashlight<wbr>.example<small>James, 9:38 AM, 4 times</small></div><button type="button" class="small" aria-label="Allow hi.flashlight.example" disabled>Allow</button></li>
+            <li data-domain="grandma.example" data-show="allowed"><span class="ok">Allowed</span><div class="name">grandma<wbr>.example<small>Home, 9:24 AM, 2 times</small></div><button type="button" class="small" aria-label="Block grandma.example" disabled>Block</button></li>
+          </ul>
+          <p class="sr" id="said" role="status"></p></div>
+      </div>
+    </div>
   </section>
   <section class="yours">
     <h2>Your history on our servers? Nope.</h2>
-    <ul>
-      <li><b>It stays with you.</b> It lives in your own Cloudflare account. We never see it.</li>
-      <li><b>Only you get in.</b> Cloudflare Access locks the dashboard to your email.</li>
-      <li><b>Nothing to hide.</b> It’s open source. <a href="https://github.com/kidGodzilla/cloudnope">Read the code</a>.</li>
-    </ul>
+    <p>It stays in your own Cloudflare account, locked to your email. We never see it. <a href="https://github.com/kidGodzilla/cloudnope">Read the code</a> if you don’t believe us.</p>
   </section>
   <section id="how">
     <h2>Yours in three steps</h2>
     <ol class="steps">
-      <li><h3>Create your token</h3><p>The permissions are filled in. Copy the token.</p><a class="btn" href="https://dash.cloudflare.com/?to=/:account/api-tokens&amp;permissionGroupKeys=%5B%7B%22key%22%3A%22teams%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_analytics%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&amp;name=CloudNope">Create token</a></li>
-      <li><h3>Deploy</h3><p>Paste the token and your email. Your copy goes to your GitHub or GitLab account.</p><a class="btn main" href="https://deploy.workers.cloudflare.com/?url=https://github.com/kidGodzilla/cloudnope">Deploy to Cloudflare</a></li>
-      <li><h3>Add a device</h3><p>When the build finishes, open the dashboard link at the end of its log. Works with iPhone, iPad, Mac, Android, Windows browsers, or your whole home through the router.</p><p>Setting up your phone? Open <b>cloudnope.com/setup</b> on it and enter that address once.</p></li>
+      <li><h3>Create your token</h3><p>It lets CloudNope set up your account. The permissions are filled in.</p><a class="btn main" href="https://dash.cloudflare.com/?to=/:account/api-tokens&amp;permissionGroupKeys=%5B%7B%22key%22%3A%22teams%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_analytics%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&amp;name=CloudNope">Create token</a></li>
+      <li><h3>Deploy</h3><p>Paste the token and your email. Your copy goes to your GitHub or GitLab.</p><a class="btn main" href="https://deploy.workers.cloudflare.com/?url=https://github.com/kidGodzilla/cloudnope">Deploy to Cloudflare</a></li>
+      <li><h3>Add a device</h3><p>Open the dashboard link at the end of the build log. It walks you through iPhone, iPad, Mac, Android, Windows browsers or your router.</p></li>
     </ol>
-    <div class="card agent" id="agent">
+    <div class="agent" id="agent">
       <div>
         <h3>Have your agent guide your setup</h3>
-        <p>You need a Cloudflare account and a GitHub account. Your agent walks you through both, then the rest. Ask it anything.</p>
+        <p>Paste this prompt into Claude Code, Codex, Cursor or similar. It starts with the accounts you need, and answers your questions.</p>
       </div>
-      <div>
-        <p class="prompt" id="prompt">Help me set up CloudNope, an ad blocker that runs in my own Cloudflare account. Read https://cloudnope.com/agents.md and follow it. Start with the accounts I need. Before I install, check the code and tell me what it can do in my account. Then guide me one step at a time. Never ask for my API token, and ask before you change anything.</p>
-        <div class="row"><button type="button" id="copy" hidden>Copy prompt</button><p class="soft" id="copied" role="status">Paste it into Claude Code, Codex, Cursor or similar.</p></div>
-      </div>
+      <button type="button" class="big" id="copy" hidden>Copy prompt</button>
+      <details id="full"><summary>Read the prompt</summary><p id="prompt">Help me set up CloudNope, an ad blocker that runs in my own Cloudflare account. Read https://cloudnope.com/agents.md and follow it. Start with the accounts I need. Before I install, check the code and tell me what it can do in my account. Then guide me one step at a time. Never ask for my API token, and ask before you change anything.</p></details>
+      <p class="soft" id="copied" role="status"></p>
     </div>
   </section>
   <section class="limits" id="faq">
     <h2>Questions? Yep.</h2>
     <div class="faq">
-      <details><summary>Is this a VPN?</summary><p>No. A VPN hides your traffic and your address. CloudNope only answers your devices’ lookups, and says nope to ads and trackers. Websites still see your address.</p></details>
-      <details><summary>What if I want a VPN?</summary><p>To reach your own devices from anywhere, try <a href="https://tailscale.com">Tailscale</a>. To hide your address from websites, or your browsing from public Wi-Fi, try a paid VPN like <a href="https://mullvad.net">Mullvad</a>.</p></details>
-      <details><summary>Doesn’t Cloudflare have a free VPN?</summary><p>Yes, <a href="https://developers.cloudflare.com/warp-client/">WARP</a>. It encrypts your traffic, but it isn’t designed to stop websites working out your location, and video calls can go around it.</p></details>
-      <details><summary>Can I use a VPN with CloudNope?</summary><p>Often, but a VPN usually handles lookups itself, so ads may get through while it’s on. Setting up CloudNope in your browser usually gets around that. On a Mac with Tailscale, setup gives you a command that keeps both working.</p></details>
-      <details><summary>Is it an antivirus?</summary><p>No. It blocks domains. It doesn’t scan files or fix an infected device.</p></details>
-      <details><summary>Does it block YouTube ads?</summary><p>No. They come from the same place as the videos, and CloudNope blocks whole domains.</p></details>
-      <details><summary>Is it secure?</summary><p>Cloudflare does the part that matters: the blocking and the sign-in. Your dashboard just helps with setup, settings and history. If it goes down, blocking keeps going. The thing to trust is the token. It lets CloudNope change Zero Trust settings, and read analytics and account settings. It stays a secret in your own Cloudflare account, and the dashboard never sends it to your browser.</p></details>
-      <details><summary>Can my agent check the code?</summary><p>Please do. It’s open source, and <a href="#agent">the prompt</a> asks for a check before you install. <a href="/agents.md">The guide</a> says where to look. Agents can miss things, but they do read the boring parts.</p></details>
+      <details><summary>Is this a VPN?</summary><p>No. A VPN hides your traffic and your address. CloudNope only answers your devices’ lookups, and says nope to ads and trackers.</p><p>If you want a VPN, try <a href="https://tailscale.com">Tailscale</a> to reach your own devices from anywhere, or <a href="https://mullvad.net">Mullvad</a> to hide your address from websites. Cloudflare’s free <a href="https://developers.cloudflare.com/warp-client/">WARP</a> encrypts your traffic, but it isn’t designed to stop websites working out your location, and video calls can go around it.</p></details>
+      <details><summary>Can I use it with a VPN?</summary><p>Often, but a VPN usually handles lookups itself, so ads may get through while it’s on. Setting up CloudNope in your browser usually gets around that. On a Mac with Tailscale, setup gives you a command that keeps both working.</p></details>
+      <details><summary>What won’t it block?</summary><p>YouTube ads. They come from the same place as the videos, and CloudNope blocks whole domains. It isn’t an antivirus either: it doesn’t scan files or fix an infected device, and nobody knows every scam site.</p></details>
+      <details><summary>Is it secure?</summary><p>Cloudflare does the part that matters: the blocking and the sign-in. Your dashboard just helps with setup, settings and history. If it goes down, blocking keeps going.</p><p>The thing to trust is the token. It lets CloudNope change Zero Trust settings, and read analytics and account settings. It stays a secret in your own Cloudflare account, and the dashboard never sends it to your browser. It’s all open source, so <a href="#agent">have your agent check the code</a> before you install.</p></details>
       <details><summary>Who can see my history?</summary><p>You, and Cloudflare, which handles every lookup. We can’t. The dashboard keeps 30 days in your own account.</p></details>
-      <details><summary>How many devices can I add?</summary><p>As many as you like, under 3 names. That’s the limit on Cloudflare’s Free plan. Name them after people, or use one for your whole home. History shows the name, not which device.</p></details>
+      <details><summary>How many devices can I add?</summary><p>As many as you like, under 3 names. That’s the limit on Cloudflare’s Free plan. Name them after people, or use one for your whole home. History shows the name, not which device.</p><p>For a whole home, change your router’s DNS. Use encrypted DNS or IPv6 if it has them. With plain IPv4, blocking stops when your home address changes, until you update it.</p></details>
       <details><summary>Is it really free?</summary><p>Yes, on Cloudflare’s Free plan. Cloudflare may ask for a payment method if you’ve never used Zero Trust. You also need a free GitHub or GitLab account for your copy.</p></details>
-      <details><summary>Does it work on my router?</summary><p>Yes, if you can change its DNS. Use encrypted DNS or IPv6 if it has them. With plain IPv4, blocking stops when your home address changes, until you update it.</p></details>
     </div>
   </section>
 </div>

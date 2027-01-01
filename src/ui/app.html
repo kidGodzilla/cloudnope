@@ -172,7 +172,8 @@ function mascot(face) {
 function toast(text) {
   document.querySelector('.toast')?.remove()
   const el = h('div', { class: 'toast', role: 'status' }, text)
-  document.body.append(el)
+  // An open sheet covers the rest of the page, so the message goes inside it.
+  ;(document.querySelector('dialog[open]') ?? document.body).append(el)
   setTimeout(() => el.remove(), 4500)
 }
 
@@ -740,7 +741,10 @@ function settings() {
     h('h3', {}, 'New devices'), h('p', {}, 'On any new device, open this address and it shows you what to do.', copyable(`${location.host}/setup`)),
     h('p', { class: 'soft' }, 'Hard to remember? Save it in this browser and cloudnope.com/go opens your dashboard. The address isn’t sent to us.'),
     h('div', {}, link('Save to cloudnope.com', `https://cloudnope.com/link#${location.origin}`, 'btn small')),
-    h('h3', {}, 'Version'), h('p', {}, S.latest ? `You have ${S.version}. ` : `${S.version}, the latest as of the last daily check.`, S.latest && btn(`Update to ${S.latest}`, updateSteps, 'small')),
+    h('h3', {}, 'Version'), h('p', {}, S.latest ? `You have ${S.version}. ` : `You have ${S.version}, the latest version we know of.`), h('div', {}, S.latest ? btn(`Update to ${S.latest}`, updateSteps, 'small') : btn('Check for updates', act(async () => {
+      await api('update/check', {}); await load(); refresh()
+      if (S.latest) updateSteps(); else toast(`${S.version} is the latest version.`)
+    }), 'small')),
     h('h3', {}, 'Uninstall'), h('p', { class: 'soft' }, 'Turn off CloudNope on every device first, or they may lose their internet connection. This removes your lists, rules, devices and history.'),
     h('div', {}, twice('Remove everything', 'Yes, remove everything', async () => {
       clearInterval(timer)

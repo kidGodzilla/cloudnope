@@ -331,6 +331,10 @@ async function applyDanger(env, existing, body) {
   }
 }
 
+// A pause is a rule that lets everything through and that Cloudflare itself ends on time,
+// so blocking comes back even if this Worker is down by then.
+const PAUSE_RULE = `${PREFIX}: pause`
+
 const quoted = list => list.map(x => JSON.stringify(x)).join(' ')
 
 // Every rule names CloudNope's own locations, so anything else on this Gateway account is left alone.
@@ -353,20 +357,37 @@ export async function applyRules(env) {
   }
   const lists = slots.filter(s => !saved || s.slot < saved.chunks.length).map(s => `any(dns.domains[*] in $${s.list_id})`)
   const extras = liveExtras(extraRows, extrasOn(settings), settings.extrasIndex).map(r => `any(dns.domains[*] in $${r.list_id})`)
-  const blocking = !(paused > Date.now())
-  const want = [
+  const pausing = paused > Date.now() && devices.length > 0
+  const want = blocking => [
     { name: `${PREFIX}: always allow`, action: 'allow', precedence: 9101, enabled: true, traffic: devices.length && own('allow') },
     { name: `${PREFIX}: always block`, action: 'block', precedence: 9102, enabled: blocking, traffic: devices.length && own('block') },
     { name: `${PREFIX}: ads and trackers`, action: 'block', precedence: 9104, enabled: blocking, traffic: devices.length && lists.length && `${at(devices)} and (${lists.join(' or ')})` },
     { name: `${PREFIX}: extras`, action: 'block', precedence: 9105, enabled: blocking, traffic: devices.length && extras.length && `${at(devices)} and (${extras.join(' or ')})` },
   ]
   const existing = await ourRules(env), description = signature(await installId(env))
-  for (const { traffic, ...rule } of want) {
-    const old = existing.find(r => r.name === rule.name)
+  const put = async ({ traffic, ...rule }) => {
+    const at = existing.findIndex(r => r.name === rule.name), old = existing[at]
     const body = { ...rule, traffic, filters: ['dns'], description }
-    if (!traffic) { if (old) await cf(env, 'DELETE', `gateway/rules/${old.id}`) }
-    else if (old) await cf(env, 'PUT', `gateway/rules/${old.id}`, body)
-    else await cf(env, 'POST', 'gateway/rules', body)
+    if (traffic) {
+      if (old) await cf(env, 'PUT', `gateway/rules/${old.id}`, body)
+      else existing.push({ ...body, id: (await cf(env, 'POST', 'gateway/rules', body)).id })
+    } else if (old) {
+      await cf(env, 'DELETE', `gateway/rules/${old.id}`)
+      existing.splice(at, 1)
+    }
+  }
+  for (const rule of want(true)) await put(rule)
+  // After the others, so a failure above never leaves a pause nobody asked for.
+  let blocking = true
+  try {
+    await put({ name: PAUSE_RULE, action: 'allow', precedence: 9100, enabled: true, traffic: pausing && at(devices),
+      ...pausing && { expiration: { expires_at: new Date(paused).toISOString() } } })
+  } catch (e) {
+    if (!pausing || !refused(e)) throw e
+    // No expiring rules on this account, so switch blocking off. The timer switches it back on.
+    blocking = false
+    await put({ name: PAUSE_RULE, traffic: null })
+    for (const rule of want(false)) await put(rule)
   }
   // Last, because older versions kept the ads rule at 9103.
   await applyDanger(env, existing, {
@@ -490,8 +511,8 @@ export async function takeOver(env) {
   }
   const description = signature(await installId(env))
   for (const { id, name, action, precedence, enabled, filters, traffic } of (rules ?? []).filter(r => r.name?.startsWith(`${PREFIX}: `))) {
-    // applyRules makes this one again, if Cloudflare allows it.
-    if (name === DANGER_RULE) await cf(env, 'DELETE', `gateway/rules/${id}`)
+    // applyRules makes these again when they're needed. Without its end time, a pause would last forever.
+    if (name === DANGER_RULE || name === PAUSE_RULE) await cf(env, 'DELETE', `gateway/rules/${id}`)
     else await cf(env, 'PUT', `gateway/rules/${id}`, { name, action, precedence, enabled, filters, traffic, description })
   }
   await applyRules(env)

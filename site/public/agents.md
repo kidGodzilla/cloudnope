@@ -170,7 +170,7 @@ Check the source if you need more than this. `README.md` has the short version, 
 | Access handles sign-in | Checks Access's signature on every request |
 | Keeps its own query logs | Copies them every few minutes to show history |
 
-Lookups never pass through the dashboard. If it goes down, blocking stays as it was, but lists stop updating, history stops growing, and a pause won't end by itself.
+Lookups never pass through the dashboard. If it goes down, blocking stays as it was, but lists stop updating and history stops growing. A pause still ends on time, because Cloudflare ends it. On an account where Cloudflare refuses expiring rules, a pause lasts until the dashboard is back.
 
 **What isn't it?**
 

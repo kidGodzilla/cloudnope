@@ -57,7 +57,8 @@ const newer = (a, b) => {
 async function checkVersion(env) {
   const res = await fetch(LATEST, { signal: AbortSignal.timeout(10000) })
   const latest = res.ok && (await res.json()).version
-  if (/^\d+\.\d+\.\d+$/.test(latest)) await set(env, 'latest', latest)
+  if (!/^\d+\.\d+\.\d+$/.test(latest)) throw new Problem('update', "Couldn't check for updates. Try again in a minute.")
+  await set(env, 'latest', latest)
 }
 
 const cleanName = text => {
@@ -172,6 +173,9 @@ const actions = {
     await set(env, 'refreshedAt', Date.now())
     await run(env, 'logs', () => ingest(env))
   },
+  'update/check': env => checkVersion(env).catch(e => {
+    throw e instanceof Problem ? e : new Problem('update', "Couldn't reach GitHub to check. Try again in a minute.")
+  }),
   uninstall: env => uninstall(env),
 }
 
@@ -243,7 +247,7 @@ export default {
     await run(env, 'pause', () => resumeIfDue(env))
     // One heavy job per run, to stay inside the Free plan's limits.
     if (minute % 1440 === 182) await run(env, 'cleanup', () => prune(env))
-    else if (minute % 1440 === 184) await checkVersion(env).catch(() => {})
+    else if (minute % 180 === 4) await checkVersion(env).catch(() => {})
     else if (minute % 5 === 0) await run(env, 'logs', () => ingest(env))
     else if (minute % 2 && await dangerDue(env)) await run(env, 'lists', () => applyRules(env))
     else await run(env, 'lists', () => syncLists(env))

@@ -128,13 +128,45 @@ test('rules only touch CloudNope devices, and own rules work per device', async 
 test('pauses, and wakes up by itself', async () => {
   const m = await ready()
   await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  await m.post('custom', { domain: 'example.com', action: 'allow' })
+  const before = Date.now()
   await m.post('pause', { minutes: 5 })
-  assert.equal(m.rule('ads and trackers').enabled, false)
+  // Cloudflare ends it, so blocking comes back even if the Worker is down.
+  const nap = m.rule('pause'), ends = Date.parse(nap.expiration.expires_at)
+  assert.ok(ends >= before + 300000 && ends <= Date.now() + 300000)
+  assert.deepEqual([nap.action, nap.enabled, nap.filters], ['allow', true, ['dns']])
+  assert.equal(nap.traffic, `dns.location in {"${m.db.locations.at(-1).id}"}`)
+  assert.ok(m.db.rules.every(r => r === nap || (r.enabled && r.precedence > nap.precedence)))
   await m.cron(1)
-  assert.equal(m.rule('ads and trackers').enabled, false)
+  assert.ok(m.rule('pause'))
+  // Someone added during a pause joins it, and it still ends on time.
+  const phone = await m.post('device/add', { name: 'Phone', kind: 'iphone' })
+  assert.ok(m.rule('pause').traffic.includes(phone.id))
+  assert.equal(Date.parse(m.rule('pause').expiration.expires_at), ends)
   await m.d1.prepare("UPDATE settings SET value = '5' WHERE key = 'paused'").run()
   await m.cron(1)
-  assert.equal(m.rule('ads and trackers').enabled, true)
+  assert.equal(m.rule('pause'), undefined)
+  await m.post('pause', { minutes: 5 })
+  await m.post('pause', { minutes: 0 })
+  assert.equal(m.rule('pause'), undefined)
+  assert.equal((await m.state()).paused, 0)
+})
+
+test('a pause still works where rules cannot expire, and a failed one leaves nothing behind', async () => {
+  const m = await ready()
+  await m.post('device/add', { name: 'Mac', kind: 'mac' })
+  m.db.noExpiry = [503, 'Unavailable']
+  assert.ok((await m.post('pause', { minutes: 5 })).error)
+  assert.equal((await m.state()).paused, 0)
+  assert.ok(!m.rule('pause') && m.db.rules.every(r => r.enabled))
+  m.db.noExpiry = [403, 'This account does not have access to this feature.']
+  assert.ok(!(await m.post('pause', { minutes: 5 })).error)
+  assert.ok(!m.rule('pause') && m.db.rules.length === 2 && m.db.rules.every(r => !r.enabled))
+  await m.cron(1)
+  assert.ok(m.db.rules.every(r => !r.enabled))
+  await m.d1.prepare("UPDATE settings SET value = '5' WHERE key = 'paused'").run()
+  await m.cron(1)
+  assert.ok(m.db.rules.every(r => r.enabled))
 })
 
 test('keeps history without double counting, and shows it', async () => {
@@ -220,10 +252,13 @@ test('adding a device twice by accident makes one device', async () => {
 test('a reinstall takes over the old devices without a gap, and the old one stands down', async () => {
   const old = await ready()
   const phone = await old.post('device/add', { name: 'Phone', kind: 'iphone' })
+  await old.post('pause', { minutes: 30 })
   const fresh = await boot({ account: old.db, host: 'https://nope-2.sam.workers.dev' })
   await fresh.post('lock', {}, false)
   assert.deepEqual((await fresh.state()).earlier, { devices: ['Phone'] })
   await fresh.post('takeover')
+  assert.equal(fresh.rule('pause'), undefined)
+  await old.d1.prepare("DELETE FROM settings WHERE key = 'paused'").run()
   assert.equal(old.db.rules.length, 2)
   assert.ok(fresh.rule('dangerous sites'))
   assert.equal(fresh.rule('ads and trackers').traffic.match(/\$/g).length, 24)
@@ -258,6 +293,13 @@ test('says when an update is ready', async () => {
   assert.equal(add.pathname, '/sam/cloudnope/new/main')
   assert.match(add.searchParams.get('value'), /scripts\/update\.sh/)
   assert.ok(s.update.add.length < 2000)
+  // The button doesn't wait for the timer.
+  m.db.upstream = '0.11.0'
+  assert.ok(!(await m.post('update/check')).error)
+  assert.equal((await m.state()).latest, '0.11.0')
+  m.db.upstream = 'nonsense'
+  assert.match((await m.post('update/check')).error, /check for updates/)
+  assert.equal((await m.state()).latest, '0.11.0')
 })
 
 test('an update keeps this install’s names and database', () => {
@@ -408,9 +450,11 @@ test('always allow beats dangerous sites, and pausing covers both', async () => 
   assert.ok(m.rule('always allow').precedence < m.rule('dangerous sites').precedence)
   await m.post('pause', { minutes: 5 })
   assert.deepEqual(m.db.rules.map(r => [r.name, r.enabled]).sort(), [
-    ['CloudNope: ads and trackers', false], ['CloudNope: always allow', true], ['CloudNope: dangerous sites', false]])
+    ['CloudNope: ads and trackers', true], ['CloudNope: always allow', true], ['CloudNope: dangerous sites', true], ['CloudNope: pause', true]])
+  assert.ok(m.db.rules.every(r => r.precedence >= m.rule('pause').precedence))
   await m.d1.prepare("UPDATE settings SET value = '5' WHERE key = 'paused'").run()
   await m.cron(2)
+  assert.equal(m.db.rules.length, 3)
   assert.ok(m.db.rules.every(r => r.enabled))
 })
 
@@ -427,7 +471,7 @@ test('when Cloudflare refuses the dangerous sites rule, everything else works an
   assert.ok(m.rule('always block'))
   for (const minutes of [5, 0]) {
     assert.ok(!(await m.post('pause', { minutes })).error)
-    assert.equal(m.rule('ads and trackers').enabled, !minutes)
+    assert.equal(!m.rule('pause'), !minutes)
   }
   assert.ok((await m.post('device/add', { name: 'Phone', kind: 'iphone' })).id)
   const s = await m.state()
@@ -454,7 +498,7 @@ test('a rule that is refused later is removed, so a pause is never half done', a
   await m.post('device/add', { name: 'Mac', kind: 'mac' })
   m.db.danger = NO
   assert.ok(!(await m.post('pause', { minutes: 5 })).error)
-  assert.deepEqual(m.db.rules.map(r => r.enabled), [false])
+  assert.deepEqual(m.db.rules.map(r => r.name), ['CloudNope: ads and trackers', 'CloudNope: pause'])
   assert.equal((await m.state()).danger.refused, NO[1])
 })
 
@@ -613,9 +657,9 @@ test('pausing pauses extras, and a refused switch goes back', async () => {
   await m.post('extra', { id: 'social', on: true })
   await m.fill()
   await m.post('pause', { minutes: 5 })
-  assert.equal(m.rule('extras').enabled, false)
+  assert.ok(m.rule('pause').precedence < m.rule('extras').precedence)
   await m.post('pause', { minutes: 0 })
-  assert.equal(m.rule('extras').enabled, true)
+  assert.ok(!m.rule('pause') && m.rule('extras').enabled)
   m.db.fail = 'PUT gateway/rules'
   assert.ok((await m.post('extra', { id: 'social', on: false })).error)
   m.db.fail = null

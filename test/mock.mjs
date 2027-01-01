@@ -63,6 +63,7 @@ export async function start({ account = null, host = '', email = 'sam@example.co
     const set = { 'gateway/rules': 'rules', 'gateway/lists': 'lists', 'gateway/locations': 'locations', 'access/apps': 'apps', 'access/identity_providers': 'idps' }[`${area}/${kind}`]
     if (set === 'rules' && body) {
       if (db.danger && body.traffic.includes('dns.security_category')) return db.danger === 'drop' ? new Response('', { status: 522 }) : no(...db.danger)
+      if (db.noExpiry && body.expiration) return no(...db.noExpiry)
       if (db.rules.some(r => r.id !== item && r.precedence === body.precedence)) return no(400, 'Precedence is already in use')
     }
     if (method === 'GET') return ok(db[set].length ? db[set] : null)
